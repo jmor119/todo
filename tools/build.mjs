@@ -4,6 +4,7 @@ import { Script } from 'node:vm';
 const files = [
   'index.html',
   'app.js',
+  'workspace.js',
   'domain.js',
   'imports.js',
   'store.js',

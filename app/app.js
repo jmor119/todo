@@ -231,6 +231,10 @@
         .join('') || empty('No fixed commitments.', 'calendar')
     );
   }
+  const workspace = window.LoopsWorkspace({
+    get current() { return { store, data, auth, tenants, scope }; },
+    act, esc, card, field, pick, modal, close, flash, error, edit, detail, commit, destination, destinationId, stamp, today, go
+  });
   function dashboard() {
     const all = scoped(),
       next = D.recommend(data, scope),
@@ -249,7 +253,7 @@
     const feature = next
       ? `<div class="eyebrow">Suggested next action</div><h2>${esc(next.title)}</h2><p>${meta(next)}</p>
  <details><summary>Why this action?</summary>Your context allows this action. It takes ${next.minutes} of ${gap} available minutes and fits your energy. Priority breaks ties before duration.</details>
- <div class="controls">${controls(next)}</div>`
+ <div class="controls">${controls(next)}${act('ws-rank', 'Ask AI', '', 'link')}</div>`
       : `<div class="eyebrow">${isNew ? 'Welcome to Closing the Loops' : 'Next action'}</div>
  <h2>${isNew ? 'What’s on your mind?' : inbox.length ? 'Make one decision.' : 'No ready action fits right now.'}</h2>
  <p>${isNew ? 'Start with a single thought. Decide what to do with it when you’re ready.' : inbox.length ? 'Choose the next step for your first unprocessed note.' : 'Check your context, review your projects or capture something new.'}</p>
@@ -262,7 +266,9 @@
         act('context', gap + ' min available', 'waiting', 'pill'),
       ) +
       `<div class="dashboard"><div class="stack"><section class="feature">${feature}</section>
+ ${D.matches(data,scope,now).length>1 ? '<section class="card"><details><summary>Other actions that fit</summary>'+rows(D.matches(data,scope,now).slice(1,6))+'</details></section>' : ''}
  ${active.length ? card('In progress', rows(active)) : ''}
+ ${workspace.teamCard()}
  ${card('Private Inbox', inbox.length ? row(inbox[0]) : empty('Inbox clear.', 'done'), link('inbox', inbox.length + ' to clarify'))}
  ${due.length ? card('Needs a check', rows(due.sort(byTime))) : ''}</div>
  <div class="stack">${card('Today’s agenda', agenda(agendaItems) + act('event', 'Add appointment', 'plus', 'link bottom-action'), link('calendar', 'Calendar'))}
@@ -398,7 +404,8 @@
           '</div>',
       ) +
       '</div><div class="stack">' +
-      orgPanel() +
+      orgPanel() + workspace.teamCard() +
+      card('AI assistance', '<p>Choose a model for this list. Preview each request before sending anything.</p>' + act('ws-ai', 'AI settings', 'settings')) +
       card(
         'Backup and restore',
         `<p>Export a plaintext JSON file before clearing app data. Restoring replaces the current list after confirmation.</p><div class="inline bottom-action">${act('export', 'Export backup', 'export')}<label class="upload">Choose backup<input type="file" name="restore" accept=".json,application/json"></label></div>`,
@@ -511,6 +518,7 @@
       voice.abort();
       voice = null;
     }
+    workspace.clear();
     sheet.close();
     sheet.innerHTML = '';
     pendingImport = null;
@@ -540,6 +548,7 @@
       `<label>What’s on your mind?<textarea autofocus name="title" required maxlength="300" placeholder="A thought, task or question…">${esc(text)}</textarea></label>
  ${window.SpeechRecognition || window.webkitSpeechRecognition ? act('dictate', 'Dictate', 'mic', 'link') : ''}
  ${destination(scope)}
+ ${store.tenant !== 'personal' ? act('ws-request','Capture for a teammate','teams','link') : ''}
  <small>${icon('lock')}Only you · You can clarify this later.</small>`,
       'Save to Inbox',
     );
@@ -559,6 +568,7 @@
       `<h3>${esc(i.title)}</h3><small>${meta(i)}</small><div class="inline bottom-action">${controls(i)}
  ${!['done', 'inbox', 'trash', 'event'].includes(i.list) ? act('edit', 'Edit', 'edit', '', i.id) : ''}</div>
  ${i.input !== i.title ? '<p>Original capture</p><blockquote>' + esc(i.input) + '</blockquote>' : ''}
+ ${workspace.options(i)}
  <details><summary>History · ${i.history.length}</summary>${history}</details>
  ${i.list !== 'trash' ? act('discard', 'Move to Trash', 'trash', 'danger link bottom-action', i.id) : ''}`,
       '',
@@ -576,7 +586,7 @@
       ['reference', 'Reference'],
     ];
     if (['active', 'paused'].includes(i.list)) options.unshift([i.list, stateNames[i.list]]);
-    const form = `${inbox ? '<blockquote>' + esc(i.input) + '</blockquote><p>Is there an action? If you can finish in two minutes, do it now and choose Done.</p>' : ''}
+    const form = `${inbox ? '<blockquote>' + esc(i.input) + '</blockquote>' + act('ws-clarify','Suggest a next action','','link',i.id) + '<p>Is there an action? If you can finish in two minutes, do it now and choose Done.</p>' : ''}
  ${event ? '<input type="hidden" name="list" value="event">' : pick('Decision', 'list', options, i.list)}
  ${field(event ? 'Appointment' : 'Next action or title', 'title', i.title, 'required autofocus maxlength="300"')}
  ${destination(p?.space || i.space || (i.id ? '' : scope))}
@@ -685,6 +695,7 @@
     const v = Object.fromEntries(new FormData(f)),
       k = f.dataset.id,
       mode = f.dataset.mode;
+    if (mode.startsWith('ws-')) return workspace.submit(mode, v, k, f);
     switch (mode) {
       case 'create':
       case 'invite':
@@ -762,6 +773,7 @@
     }
   }
   function wipe() {
+    workspace.clear();
     data = null;
     store = null;
     tenants = [];
@@ -972,6 +984,7 @@
     const action = b.dataset.action,
       k = b.dataset.id,
       i = item(k);
+    if (action.startsWith('ws-')) return workspace.click(action, k, b);
     switch (action) {
       case 'page':
         return go(k);
@@ -1171,7 +1184,7 @@
     e.preventDefault();
     if (e.target.id === 'signin') return signIn(e.target);
     if (!data) return;
-    Promise.resolve(submit(e.target, e.submitter)).catch(error);
+    Promise.resolve().then(() => submit(e.target, e.submitter)).catch(error);
   });
   document.addEventListener('change', (e) => {
     const el = e.target;

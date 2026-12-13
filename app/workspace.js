@@ -1,0 +1,219 @@
+// Explicit, versioned previews. The main list and exports never contain provider secrets.
+window.LoopsWorkspace = function (ui) {
+  'use strict';
+  const { act, esc, card, field, pick, modal, flash, close, edit, detail, commit, destination, destinationId, stamp } = ui;
+  const providers = {openai:'OpenAI', claude:'Claude', grok:'Grok', local:'Ollama · this computer'};
+  const hints = {openai:'gpt-5-mini',claude:'claude-haiku-4-5',grok:'Grok model ID',local:'llama3.2'};
+  const btn = (action,label,key='',css='') => act('ws-'+action,label,'',css,key);
+  const inline = value => '<div class="inline bottom-action">'+value+'</div>';
+  const hint = value => '<p class="hint">'+value+'</p>';
+  const D = window.Loops;
+  const sheet = document.querySelector('#sheet');
+  let epoch=0, busy=false, board, ai, plan, draft;
+  function clear(){
+    epoch++; busy=false; board=ai=plan=draft=null;
+  }
+  async function run(work){
+    if(busy)return;
+    const id=epoch, origin=ui.current.store;
+    const valid=()=>id===epoch && origin===ui.current.store;
+    busy=true;
+    try { await work(origin, valid); }
+    catch(e) { if(valid()) ui.error(e); }
+    finally { if(valid()) busy=false; }
+  }
+  function teamCard(){
+    if(ui.current.store.tenant==='personal')return '';
+    return card('Team board',hint('Shared updates, delegated actions and requests from teammates.')+
+      inline(btn('team','Open team board','','primary')+btn('request','Send a capture')));
+  }
+  function options(i) {
+    return inline((i.list==='inbox'?btn('clarify','Suggest a next action',i.id):'')+
+      (ui.current.store.tenant!=='personal' && i.list!=='trash' ?
+        btn('share','Share an update',i.id)+(!['done','event'].includes(i.list)?btn('delegate','Delegate',i.id):''):''));
+  }
+  function aiPanel(info) {
+    ai=info;
+    const rows=Object.keys(providers).filter(p=>p!=='local'||info.local).map(p=>{
+      const model=info.models[p];
+      const status=model?esc(model)+(p===info.active?' · Active':''):'No model configured';
+      const controls=info.admin?inline(btn('config',model?'Edit':'Configure',p)+
+        (model&&p!==info.active?btn('activate','Use this model',p):'')+
+        (model?btn('forget','Remove',p,'danger link'):'')):'';
+      return '<section class="provider"><b>'+providers[p]+'</b><small>'+status+'</small>'+controls+'</section>';
+    }).join('');
+    const log=(info.log||[]).map(v=>'<div class="stat"><b>'+esc(v.action)+' · '+esc(providers[v.provider])+'</b><small>'+esc(stamp(v.at))+' · '+esc(v.actor)+'</small></div>').join('');
+    modal('ws-panel','AI settings',hint(ui.current.store.tenant==='personal'?'Private to this account.':'The owner manages keys and the request limit for this organisation.')+
+      '<div class="usage"><strong>'+info.used+' of '+info.limit+'</strong> requests today · resets at midnight UTC</div>'+rows+
+      (log?'<details><summary>Recent activity</summary>'+log+'</details>':'')+
+      hint('Suggestions are optional. Stored keys are encrypted on the server. Requests can incur provider charges, even on timeout.'),'');
+  }
+  function aiConfig(p) {
+    if(!ai.admin||!Object.hasOwn(providers,p))return;
+    const existing=ai.models[p];
+    modal('ws-config',providers[p],field('Model ID','model',existing,'required autofocus maxlength="100" placeholder="'+esc(hints[p])+'"')+
+      (p==='local'?hint('Uses Ollama on the local server at 127.0.0.1:11434. No cloud fallback.'):
+       field(existing?'Replacement API key · leave blank to keep':'API key','apiKey','','type="password" autocomplete="new-password" maxlength="2048" minlength="12" '+(existing?'':'required')))+
+      field('Daily request limit across all models','limit',ai.limit,'type="number" min="0" max="500" required')+
+      hint('Set the limit to zero to pause requests. Saving selects this model for the current account or organisation.'),'Save and activate',p);
+  }
+  async function applyAI(values) {
+    return run(async (store,ok)=>{
+      const info=await store.ai({...values,version:ai.version});
+      if(ok())aiPanel(info);
+    });
+  }
+  function previewAI(action,id) {
+    const {data,scope}=ui.current;
+    const items=action==='rank'?D.matches(data,scope).slice(0,8):data.items.filter(i=>i.id===id&&i.list==='inbox');
+    if(!items.length)throw Error('No matching actions. Check your current availability.');
+    return run(async(store,ok)=>{
+      const out=await store.ai();
+      if(!ok())return;
+      ai=out;
+      if(!out.active||out.used>=out.limit)return aiPanel(out);
+      const ids=items.map(i=>i.id);
+      plan={action,ids,scope:action==='rank'?scope:'',version:out.version,listVersion:store.version()};
+      const rows=items.map((i,n)=>'<div class="stat"><b>'+(n+1)+'. '+esc(i.title)+'</b>'+(action==='rank'?'<small>'+i.minutes+' min · '+esc(i.context)+' · '+esc(i.energy)+' energy · priority '+i.priority+'</small>':'')+'</div>').join('');
+      modal('ws-propose','Review AI request',hint('Send only the fields shown below to <b>'+esc(providers[out.active])+' · '+esc(out.models[out.active])+'</b>? '+
+        (action==='rank'?'The model can select one eligible action.':'The model can propose a draft next action.'))+rows+
+        hint('One request · '+(out.limit-out.used)+' left today. Your list stays unchanged until you act.'),'Send for suggestion');
+    });
+  }
+  function suggest(){
+    return run(async(store,ok)=>{
+      const result=await store.ai(plan);
+      if(!ok()||plan.listVersion!==store.version())return;
+      const {data,scope}=ui.current;
+      if(plan.action==='rank'){
+        const i=D.matches(data,scope).find(i=>i.id===result.id&&plan.ids.includes(i.id));
+        if(!i)throw Error('Availability changed. Review your next actions again.');
+        return modal('ws-result','Suggested action','<div class="provider"><small>'+esc(result.reason)+' · '+i.minutes+' min</small><h3>'+esc(i.title)+'</h3></div>'+inline(btn('inspect','View action',i.id,'primary')+act('close','Dismiss')),'');
+      }
+      modal('ws-use','Proposed next action','<blockquote>'+esc(data.items.find(i=>i.id===plan.ids[0]).input)+'</blockquote>'+
+        field('Review or edit this wording','suggestion',result.suggestion,'required maxlength="300"')+hint('The original capture stays in your Inbox until you save the decision.'),'Use in Clarify',plan.ids[0]);
+    });
+  }
+  const memberName=id=>id===board.me?'You':id==='all'?'Team at sharing time':board.members.find(m=>m.id===id)?.email||'Former member';
+  const recipients=kind=>[
+    ...(kind==='share'&&board.members.length?[['all','All current members']]:[]),
+    ...board.members.filter(m=>kind==='share'||m.intake).map(m=>[m.id,m.email])
+  ];
+  function teamPanel(data){
+    board=data;
+    const posts=data.items.map(p=>{
+      const own=p.from===board.me, open=p.state==='Pending';
+      let buttons='';
+      if(!own&&p.kind==='request')buttons=btn('file','Add to my Inbox',p.id,'primary')+btn('dismiss','Dismiss',p.id);
+      if(p.kind==='delegate'){
+        if(!own){
+          if(open)buttons=btn('accept','Accept',p.id,'primary')+btn('counter','Suggest a date',p.id)+btn('decline','Decline',p.id);
+          if(p.state==='Accepted')buttons=btn('start','Start',p.id);
+          if(['Accepted','In progress'].includes(p.state))buttons+=btn('finish','Complete',p.id,'primary');
+          if(p.state==='Done')buttons=btn('reopen','Reopen',p.id);
+        }else{
+          if(p.state==='New date proposed')buttons=btn('agree','Accept date',p.id);
+          if(p.state!=='Done')buttons+=btn('reassign','Reassign',p.id);
+        }
+      }
+      if(own)buttons+=btn('confirm-withdraw','Withdraw',p.id,'link danger');
+      const label=p.kind==='share'?'Shared update':p.kind==='request'?'Capture request':own?'Waiting For':'Delegation';
+      return '<article class="provider"><small>'+label+' · '+esc(memberName(p.from))+' → '+esc(memberName(p.to))+'</small><h3>'+esc(p.title)+'</h3><small>'+
+        [p.state,p.label,p.status,p.date].filter(Boolean).map(esc).join(' · ')+'</small>'+inline(buttons)+'</article>';
+    }).join('');
+    modal('ws-board','Team board',hint('Your private list stays separate. Capture requests and delegation offers are '+(data.enabled?'on.':'off.'))+
+      inline(btn('toggle',data.enabled?'Turn off requests':'Allow requests')+btn('request','New request')+btn('team','Refresh'))+
+      (posts||hint('No team posts for you yet. Share a limited update from a task or ask a teammate to send a request.')),'');
+  }
+  function teamAction(action,id,extras={}) {
+    return run(async(store,ok)=>{
+      await store.team({action,id,version:board.version,...extras});
+      if(!ok())return;
+      const out=await store.team();
+      if(ok())teamPanel(out);
+    });
+  }
+  function compose(kind,id,text=''){
+    const choices=recipients(kind);
+    if(!choices.length)return modal('ws-empty','No recipients',hint(kind==='share'?'Invite someone to your organisation first.':'A teammate needs to allow requests on their team board first.')+btn('team','Team board'),'');
+    const source=ui.current.data.items.find(i=>i.id===id);
+    const title=kind==='request'?'Capture for a teammate':kind==='delegate'?'Delegate an action':'Share an update';
+    modal('ws-compose',title,pick('Who can see this?', 'to',[['','Choose a recipient'],...choices],'')+
+      field(kind==='share'?'Separate shared title':'Message to your teammate','title',text,'autofocus required maxlength="300"')+
+      (kind==='share'?field('Shared category · optional','label','','maxlength="60"')+pick('Show status','status',[['','Hide status'],'Open','In progress','Done'],''):'')+
+      (kind!=='request'?field(kind==='share'?'Shared date · optional':'Follow-up date · optional','date','','type="date"'):'')+
+      hint(source?'Write only what the recipient should see. Your original title, notes, files and source stay private.':'They can review your message before adding it to their private Inbox.'),'Review before sending',kind);
+  }
+  function previewTeam(kind,v){
+    if(!recipients(kind).some(([id])=>id===v.to))throw Error('Choose an eligible recipient first.');
+    draft={kind,id:crypto.randomUUID().replaceAll('-',''),...v};
+    modal('ws-send','Recipient preview',hint('To '+esc(v.to==='all'?board.members.map(m=>m.email).join(', '):memberName(v.to)))+
+      '<article class="provider"><small>From '+esc(ui.current.store.label)+'</small><h3>'+esc(v.title)+'</h3><small>'+[v.label,v.date,v.status].filter(Boolean).map(esc).join(' · ')+'</small></article>'+
+      hint(kind==='share'?'This is a snapshot. Later edits to your task stay private.':'The recipient can decline. No private list access is granted.'),'Confirm and send');
+  }
+  function click(name,id) {
+    const action=name.slice(3);
+    const {data}=ui.current;
+    if(action==='inspect')return detail(data.items.find(i=>i.id===id));
+    if(action==='ai')return run(async(store,ok)=>{ const out=await store.ai(); if(ok())aiPanel(out); });
+    if(action==='config')return aiConfig(id);
+    if(action==='activate')return applyAI({action,provider:id});
+    if(action==='forget')return modal('ws-remove','Remove '+providers[id]+'?',hint('Remove this model and its stored credential for the entire current account or organisation. Revoke the key separately with the provider.'),'Remove model',id);
+    if(['rank','clarify'].includes(action))return previewAI(action,id);
+    if(['team','request','share','delegate'].includes(action)){
+      const typed=sheet.querySelector('[name=title]')?.value||'';
+      return run(async(store,ok)=>{
+        const out=await store.team();
+        if(!ok())return;
+        board=out;
+        if(action==='team')return teamPanel(out);
+        return compose(action,id,action==='request'?typed:'');
+      });
+    }
+    if(action==='toggle')return board.enabled?modal('ws-disable','Turn off requests?',hint('Pending capture requests will be removed. Existing delegations stay on the board.'),'Turn off requests'):teamAction('intake','',{enabled:true});
+    if(action==='confirm-withdraw')return modal('ws-withdraw','Withdraw this post?',hint('This removes the team copy. A note already accepted into someone’s private Inbox stays there.'),'Withdraw',id);
+    if(action==='file')return modal('ws-file','Add to my Inbox','<blockquote>'+esc(board.items.find(p=>p.id===id).title)+'</blockquote>'+destination(''),'Capture privately',id);
+    if(action==='reassign'||action==='counter'){
+      const p=board.items.find(p=>p.id===id);
+      const choices=recipients('delegate').filter(([k])=>k!==p.to);
+      if(action==='reassign'&&!choices.length)throw Error('No other recipients have opted in.');
+      return modal('ws-'+action,action==='counter'?'Suggest a follow-up date':'Reassign this offer',
+        '<blockquote>'+esc(p.title)+'</blockquote>'+(action==='reassign'?pick('New recipient','to',choices,''):'')+
+        field('Date','date',p.date,'type="date" required'),action==='counter'?'Send proposal':'Confirm reassignment',id);
+    }
+    if(['accept','decline','dismiss','agree','start','finish','reopen'].includes(action))return teamAction(action,id);
+  }
+  async function submit(mode,v,id,f){
+    if(mode==='ws-config'){
+      f.elements.apiKey && (f.elements.apiKey.value='');
+      return applyAI({action:'configure',provider:id,model:v.model.trim(),limit:Number(v.limit),key:v.apiKey?.trim()||''});
+    }
+    if(mode==='ws-remove')return applyAI({action:'remove',provider:id});
+    if(mode==='ws-propose')return suggest();
+    if(mode==='ws-use'){
+      edit(ui.current.data.items.find(i=>i.id===id));
+      sheet.querySelector('[name=title]').value=v.suggestion;
+      return;
+    }
+    if(mode==='ws-compose')return previewTeam(id,v);
+    if(mode==='ws-send')return teamAction('send',draft.id,draft);
+    if(mode==='ws-disable')return teamAction('intake','',{enabled:false});
+    if(mode==='ws-withdraw')return teamAction('withdraw',id);
+    if(mode==='ws-counter'||mode==='ws-reassign')return teamAction(mode.slice(3),id,v);
+    if(mode==='ws-file'){
+      const p=board.items.find(i=>i.id===id);
+      const store=ui.current.store, version=board.version, ref='team:'+id;
+      await commit(d=>{
+        if(d.items.some(i=>i.external===ref))return;
+        const n=D.capture(d,p.title,destinationId(d,v));
+        n.external=ref;
+        n.source='Team request';
+      },'Saved privately.','inbox');
+      if(ui.current.store===store&&ui.current.data.items.some(i=>i.external===ref)){
+        try{await store.team({action:'filed',id,version});}
+        catch{if(ui.current.store===store)flash('Saved privately. Refresh the board to dismiss the request.');}
+      }
+    }
+  }
+  return {clear,click,submit,options,teamCard};
+};

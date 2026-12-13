@@ -58,6 +58,10 @@ async function open(t, saved = null, signedOut = false) {
       if (body.action === 'invite') return Response.json({ code: 'single-use-code' });
       return Response.json({ email, tenants: fixture.tenants });
     }
+    if (url.endsWith('/ai') || url.endsWith('/team')) {
+      assert(fixture.workspace);
+      return Response.json(fixture.workspace(url, req.method, body, req.headers['X-Loops-Tenant']));
+    }
     assert.equal(url, '/api/v1/list');
     const id = req.headers['X-Loops-Tenant'];
     assert(fixture.tenants.some((t) => t.id === id));
@@ -382,4 +386,73 @@ test('organisation switching clears previous work, loss of access closes the lis
   await a.click('Save to Inbox');
   a.has('Your access changed');
   assert(!a.d.querySelector('aside') && !a.d.querySelector('dialog').open);
+});
+test('AI setup is scoped, preview is explicit and the user saves the suggestion', async t=>{
+  const a=await open(t);
+  const info={admin:true,local:true,models:{},limit:10,used:0,version:'v1',active:''};
+  let asks=0;
+  a.fixture.workspace=(url,method,body,tenant)=>{
+    assert.equal(tenant,'personal');
+    if(method==='GET')return info;
+    if(body.action==='configure'){
+      assert.equal(body.key,'synthetic-value');
+      info.active='claude';info.models.claude=body.model;info.version='v2';
+      return info;
+    }
+    assert.equal(body.version,'v2');
+    assert.equal(body.ids.length,1);
+    asks++;
+    return body.action==='clarify'?{suggestion:'Ask Jo for a quote'}:{id:body.ids[0],reason:'Priority'};
+  };
+  await a.click('Settings');
+  await a.click('AI settings');
+  a.d.querySelector('[data-action="ws-config"][data-id="claude"]').click();
+  a.set('model','sample-model');
+  a.set('apiKey','synthetic-value');
+  await a.click('Save and activate');
+  a.has('sample-model');
+  assert(!a.d.body.innerHTML.includes('synthetic-value'));
+  await a.click('Close');
+  await a.click('Capture');
+  a.set('title','Quote');
+  await a.click('Save to Inbox');
+  await a.click('Clarify');
+  await a.click('Suggest a next action');
+  assert.equal(asks,0);
+  await a.click('Send for suggestion');
+  assert.equal(a.state().items[0].list,'inbox');
+  await a.click('Use in Clarify');
+  await a.click('Save decision');
+  assert.equal(a.state().items[0].title,'Ask Jo for a quote');
+  assert(!a.save().includes('synthetic-value'));
+  await a.click('Today');
+  await a.click('Ask AI');
+  await a.click('Send for suggestion');
+  await a.click('View action');
+  assert.equal(asks,2);
+  assert.equal(a.state().items[0].list,'ready');
+});
+test('team capture requires recipient preview and never sends a private list',async t=>{
+  const a=await open(t);
+  const sent=[];
+  a.fixture.workspace=(url,method,body,tenant)=>{
+    assert.equal(tenant,'b'.repeat(32));
+    if(method==='POST')sent.push(body);
+    return {me:'a',members:[{id:'b',email:'sam@example.test',intake:true}],version:'v1',items:[],enabled:false};
+  };
+  await a.click('Settings');
+  await a.click('Create organisation');
+  a.set('name','Studio');
+  await a.click('Create');
+  await a.click('Capture');
+  a.set('title','Phone supplier');
+  await a.click('Capture for a teammate');
+  a.set('to','b');
+  await a.click('Review before sending');
+  assert.equal(sent.length,0);
+  a.has('sam@example.test');
+  await a.click('Confirm and send');
+  assert.equal(sent[0].title,'Phone supplier');
+  assert.deepEqual(Object.keys(sent[0]).sort(),['action','id','kind','title','to','version']);
+  a.has('Team board');
 });

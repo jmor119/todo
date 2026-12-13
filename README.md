@@ -21,7 +21,11 @@ Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify 
 
 ### Personal work and organisations
 
-Start in **Personal**. Under **Manage** create an organisation or join with an invitation code. Owners can invite a verified email and manage members. Give the code to that person privately. Codes expire in 24 hours and work once. Switch organisations from the header. The selected list, spaces, calendar and review are private to your membership, including when you own an organisation. Shared tasks and cross-organisation calendar aggregation are planned.
+Start in **Personal**. Under **Manage** create an organisation or join with an invitation code. Owners can invite a verified email and manage members. Give the code to that person privately. Codes expire in 24 hours and work once. Switch organisations from the header. The selected list, spaces, calendar and review are private to your membership, including when you own an organisation. Use **Team board** to allow incoming capture requests, review them privately or accept a delegation. In task details choose **Share an update** to write a separate title, optionally include status, a date or a category and preview the audience. These are snapshots. The original task stays private. The board supports proposing dates, reassigning, starting and completing a delegation.
+
+### Choose AI assistance
+
+Under **Settings → AI settings**, an individual or organisation owner can configure OpenAI, Claude and Grok separately. Enter the provider's model ID and key. For a personal list on the local server, Ollama can run without a cloud key. Choose the active model and set a daily request limit. Zero pauses AI. **Ask AI** on Today compares up to eight matching next actions. **Suggest a next action** in Clarify generates an editable draft. Both show the fields and destination before sending. Normal suggestions run without a model. See [provider setup](docs/RELEASE.md#model-access).
 
 ### Work through a list
 

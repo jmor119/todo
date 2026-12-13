@@ -18,6 +18,9 @@
         body: body ? JSON.stringify(body) : undefined,
       });
       if (abort.signal.aborted) throw Error('Session closed.');
+      if (r.status === 422) throw Error('Configure a model under Settings first. Hosted AI also needs the server encryption key.');
+      if (r.status === 429) throw Error(path === 'ai' ? 'Daily AI request limit reached. The regular suggestion is still available.' : 'The team board is full. Withdraw older posts first.');
+      if (r.status === 502) throw Error('No usable model response. Check the provider, key and model. Your list is unchanged.');
       if (r.status === 409)
         throw Error('The list changed in another session. Refresh before trying again.');
       if (r.status === 401 || (r.status === 403 && path === 'list')) {
@@ -40,6 +43,9 @@
         return {
           tenant,
           label: user.email,
+          version: () => version,
+          team: (body) => request('team', body ? 'POST' : 'GET', body, tenant),
+          ai: (body) => request('ai', body ? 'POST' : 'GET', body, tenant),
           async load() {
             const result = await request('list', 'GET', null, tenant);
             const data = result.data ? Loops.validate(result.data) : Loops.blank();

@@ -753,3 +753,8 @@ footer {
     padding-top: 10px;
   }
 }
+.provider { border: 1px solid var(--line,#dae4de); border-radius: 14px; padding: 15px; margin: 12px 0; overflow-wrap: anywhere; }
+.provider small { display: block; margin-top: 5px; }
+.provider h3 { margin: 8px 0; }
+.usage { padding: 12px 14px; border-radius: 12px; background: #e2f3e9; color: #134537; font-size: 14px; }
+#sheet .inline { flex-wrap:wrap; }

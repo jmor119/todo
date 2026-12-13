@@ -276,7 +276,7 @@
       (i) => i.id !== item.id && busy(i) && +start(i) < ends(item) && +start(item) < ends(i),
     );
   }
-  function recommend(data, scope = '', now = new Date()) {
+  function matches(data, scope = '', now = new Date()) {
     const today = day(now),
       n = gap(data, now),
       s = data.settings;
@@ -293,8 +293,9 @@
       )
       .sort(
         (a, b) => b.priority - a.priority || Number(!!b.date) - Number(!!a.date) || a.minutes - b.minutes,
-      )[0];
+      );
   }
+  function recommend(data, scope, now) { return matches(data, scope, now)[0]; }
   function advanceReview(data, now = new Date()) {
     const step = data.review.step;
     if ([1, 2, 10].includes(step))
@@ -316,6 +317,7 @@
     gap,
     overlaps,
     recommend,
+    matches,
     contexts,
     energy,
     advanceReview,

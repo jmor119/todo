@@ -152,3 +152,38 @@ class MailSetup(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "single usable Resend key"):
             self.apply(only=True)
         self.assertFalse(self.reads or self.writes)
+
+class DeploymentKey(unittest.TestCase):
+    def test_create_one_cipher_key_and_grant_only_the_runtime(self):
+        import base64
+        import provision
+        project = TARGETS["test"][0]
+        runtime = "loops-runtime@" + project + ".iam.gserviceaccount.com"
+        name = f"projects/{project}/secrets/LOOPS_DATA_KEY"
+        flags = []
+        def records(*args):
+            if args[:2] == ("secrets","list"):
+                return []
+            if args[:3] == ("secrets","versions","list"):
+                return [{"state":"ENABLED","name":name+"/versions/1"}]
+            flags.append(args)
+        with patch.object(provision, "command") as create:
+            provision.provision_cipher(project, runtime, records)
+        create.assert_called_once()
+        value = create.call_args.kwargs["data"]
+        self.assertEqual(len(base64.b64decode(value)), 32)
+        self.assertNotIn(value, create.call_args.args)
+        self.assertIn("--data-file=-",create.call_args.args)
+        self.assertEqual(len(flags),1)
+        self.assertIn("--member=serviceAccount:"+runtime,flags[0])
+        self.assertIn("LOOPS_DATA_KEY",flags[0])
+
+    def test_no_replacement_or_implicit_promotion(self):
+        import provision
+        rows = [{"name":"projects/test/secrets/LOOPS_DATA_KEY"}]
+        with patch.object(provision, "command") as calls:
+            with self.assertRaisesRegex(SystemExit, "existing encryption"):
+                provision.provision_cipher("test","runtime",lambda *args: rows)
+            with self.assertRaisesRegex(SystemExit, "requires test"):
+                provision.setup("production",True,True)
+            calls.assert_not_called()

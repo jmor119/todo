@@ -62,6 +62,7 @@ type repository interface {
 	groups(context.Context, string) ([]summary, error)
 }
 type service struct {
+	ai       *assistant
 	client   map[string]string
 	identity func(context.Context, string) (principal, error)
 	db       repository
@@ -233,6 +234,15 @@ func (s service) operate(ctx context.Context, actor principal, r *http.Request) 
 		}
 		return map[string]any{"email": actor.Email, "tenants": append([]summary{{"personal", "Personal", "private"}}, groups...)}, nil
 	}
+	if len(r.Header.Values("X-Loops-Tenant")) != 1 {
+		return nil, invalid
+	}
+	if r.URL.Path == "/api/v1/ai" {
+		return s.assist(ctx, actor, r)
+	}
+	if r.URL.Path == "/api/v1/team" {
+		return s.team(ctx, actor, r)
+	}
 	if r.URL.Path != "/api/v1/list" {
 		return nil, invalid
 	}
@@ -303,7 +313,7 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"ok":true}`)
 		return
 	}
-	if r.URL.Path != "/api/v1/list" && r.URL.Path != "/api/v1/tenants" {
+	if r.URL.Path != "/api/v1/list" && r.URL.Path != "/api/v1/tenants" && r.URL.Path != "/api/v1/ai" && r.URL.Path != "/api/v1/team" {
 		w.WriteHeader(404)
 		return
 	}
@@ -324,8 +334,8 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := int64(maxList + 1024)
-	if r.URL.Path == "/api/v1/tenants" {
-		limit = 4096
+	if r.URL.Path != "/api/v1/list" {
+		limit = 16384
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	result, e := s.operate(ctx, actor, r)
@@ -338,6 +348,12 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 	case invalid:
 		w.WriteHeader(400)
+	case overLimit:
+		w.WriteHeader(429)
+	case noModel:
+		w.WriteHeader(422)
+	case unavailable:
+		w.WriteHeader(502)
 	default:
 		w.WriteHeader(503)
 	}
@@ -351,7 +367,7 @@ func main() {
 	if c.webKey == "" || (c.project != "todo-test-3e90b" && c.project != "todo-c739d") {
 		log.Fatal("invalid environment")
 	}
-	s := service{identity: c.identity, db: c, client: map[string]string{"projectId": c.project, "apiKey": c.webKey}}
+	s := service{ai: deployedAssistant(), identity: c.identity, db: c, client: map[string]string{"projectId": c.project, "apiKey": c.webKey}}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"

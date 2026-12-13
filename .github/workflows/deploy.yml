@@ -70,6 +70,7 @@ jobs:
           gcloud run deploy loops-api --project "$PROJECT" --region "$REGION" --image "$image@$digest" \
             --service-account "$RUNTIME" --allow-unauthenticated --cpu 1 --memory 512Mi --concurrency 8 \
             --min-instances 0 --max-instances 2 --timeout 30s \
+            --update-secrets "LOOPS_DATA_KEY=LOOPS_DATA_KEY:1" \
             --set-env-vars "FIREBASE_PROJECT=$PROJECT,FIREBASE_WEB_API_KEY=$WEB_API_KEY" --quiet
           echo "Deployed $PROJECT $image@$digest" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy Firebase and run read-only smoke checks

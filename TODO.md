@@ -30,11 +30,14 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Read assigned Go board tasks through a command-line importer, with scope, schema, pagination and duplicate tests using synthetic records.
 - [x] Implement six local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.
 - [ ] S02, S33, S36. Add social login, device-wide revocation, conflict resolution and verified deletion. Check delivered verification and recovery links.
+- [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
 - [ ] S29–30. Team lifecycle, recipient opt-in, private requests, field-level publication, templates, categories and automation rules.
-- [ ] S16. Tracked delegation, acceptance, counteroffers, follow-up and reassignment.
+- [x] S16. Delegate on a private team board, accept or decline, propose and agree follow-up dates, reassign and track progress.
+- [ ] S16. Surface accepted actions in the main work lists, automate follow-up reminders and handle overlapping grants.
 - [ ] S24–25, S31–32. Multiple calendars and inboxes, per-collection routing, private ingestion and consent.
 - [ ] S31–32. Jira and Go task connectors, capability tests, workspace isolation, refresh and revocation.
-- [ ] S06, S34–35. Voice, model credentials, budgets, audited AI proposals and scoped MCP parity.
+- [x] S34. Implement owner-managed encrypted OpenAI, Claude and Grok profiles, personal local Ollama, a daily attempt cap, request previews, next-action selection and draft clarification. Test with simulated responses.
+- [ ] S06, S34–35. Voice commands, vendor usage and spend reporting, live model tests and scoped MCP parity.
 - [ ] S38. Optional Tally draft and approved handoff.
 - [ ] S39. FierceSpeed product, support, legal, deletion and download pages in Chronological.
 
@@ -46,7 +49,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [ ] S18–26. Bulk changes, review reminders, searchable history, weekly and monthly calendar navigation, time zones, recurring events and confirmed external writes.
 - [ ] S27–30. Add organisation-owned shared spaces, more roles, lifecycle operations and revocation tests across all integrated providers.
 - [ ] S31–33. Test live provider consent and incremental changes, inbox filters, expiry, reconnects, retries, merge UI and encrypted offline sync.
-- [ ] S34–35. OpenAI, Claude, Grok and local model administration. Remote MCP with OAuth and compatibility tests in Claude, Grok and Copilot.
+- [ ] S34–35. Remote MCP with OAuth and compatibility tests in Claude, Grok and Copilot.
 - [ ] S36–39. Native provider sign-in, export scope, deletion and retention, timesheet prompts and product site.
 - [ ] Confirm publication name, application IDs, domains and operating budget. Re-estimate release stages after pilot feedback.
 
@@ -62,6 +65,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Define opt-in CD for automatic test deployment, protected production promotion, smoke checks and [rollback instructions](docs/RELEASE.md).
 - [x] Publish code to GitHub and activate Actions. Create separate test and production environments with deployment ref restrictions and a production reviewer.
 - [x] Verify all platform artifacts together in [GitHub Actions](https://github.com/jmor119/todo/actions/runs/49044042538). Web, API, Windows and Android passed. Deployment jobs stayed gated.
+- [x] Add a test provisioning and release command, enforce environment restrictions, and generate the server encryption key through Secret Manager.
 - [ ] Provision Firestore, Cloud Run, Artifact Registry and short-lived Google deployment identities. Enable test delivery, verify tenant isolation and rehearse rollback before enabling promotion.
 - [x] Compile a local Windows x64 executable with the WebView2 SDK and package its web assets.
 - [x] Build an Android debug APK using Android SDK 36 tools and verify the APK signature and manifest.
@@ -76,7 +80,7 @@ A check means implemented and verified at the level stated. Open items include r
 | --- | --- |
 | Web build and loopback HTTP | Built from an asset allowlist. Root returned HTTP 200 |
 | Package consistency | Web build `4472932755f1ce06`. All ten assets matched the local HTTP responses, Windows folder and signed debug APK. Local distribution checksums are in `outputs/SHA256SUMS.txt` |
-| Node | 17 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
+| Node | 19 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
 | Playwright | Four cases passed across desktop and phone on GitHub Actions. Local worker creation returned EPERM. Sign-in and registration screens also checked in Chrome |
 | Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. Interactive launch remains unverified |
 | Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |

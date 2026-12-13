@@ -42,6 +42,16 @@ Run `python tools/provision.py test` or `python tools/provision.py production` f
 
 Check that the test environment permits only main and version tags. Production requires a reviewer and only version tags. The [federation trust](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) checks the repository, owner, event, ref, environment and both workflow paths. Keep the runtime identity separate from the deployer. No Firebase Admin SDK key belongs in Actions. Verify that only the intended API has public HTTP invocation, with authentication required by its data handlers. Keep the release gates closed until the test prerequisites pass.
 
+### Model access
+
+The local API derives a separate encryption key from its protected local storage key. Hosted API setup generates a random 32-byte key in each project's Secret Manager under `LOOPS_DATA_KEY`. Only the runtime identity is explicitly granted access to this secret. [Cloud Run injects version 1](https://docs.cloud.google.com/run/docs/configuring/services/secrets) into the server. Existing conflicting versions stop provisioning. Retain this key for recovery. Rotation requires re-encrypting the records first. Never reuse the SMTP password for this purpose.
+
+Run `python tools/provision.py test --apply --deploy-test` from a workstation with gcloud project administrator access and GitHub repository administration to provision test, enable deployment after CI and request a main build. This also checks the environment ref restrictions. Neither production promotion nor Play publishing is enabled by this command. Check the run and both test identities before promoting anything.
+
+Each account or team has its own credential record. Owners can add, replace, select or forget a model. To invalidate a credential permanently revoke it at the provider too. The API uses [OpenAI chat completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [Claude Messages](https://platform.claude.com/docs/en/api/messages/create), [Grok chat](https://docs.x.ai/developers/rest-api-reference/inference/chat) and [Ollama's compatible API](https://docs.ollama.com/api/openai-compatibility) on local loopback. Supply a model ID supported by the account. Confirm the vendor's handling of submitted titles before opting in. API tests use mock responses and incur no model charges.
+
+Usage counts attempts per account or team per UTC day. The cap limits requests, not currency. Set provider spending controls separately. An owner sees the last 25 setup changes and requests with a pseudonymous actor and timestamp. Credentials, prompts and titles are excluded from this log and from backups of the list. An absent server key disables these endpoints without disrupting task capture.
+
 ### Account email
 
 The app requests Firebase verification and reset links. [Identity Platform SMTP settings](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config) belong to each TODO project. `node tools/configure-mail.mjs <project-id> --status` reads the configuration and prints only a summary. Set `GOOGLE_APPLICATION_CREDENTIALS` to the matching external service account file for this command. Use `--brand` for the verification, password reset and change templates. This preserves the relay.

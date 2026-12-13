@@ -1,5 +1,7 @@
 # Closing the Loops · screen plan
 
+**Working pilot update.** S16 and S29–30 now have a Team board under Today and Settings when inside an organisation. Enable incoming requests before a teammate can send a capture or delegation. Capture → Capture for a teammate → review → confirm → recipient accepts privately or dismisses. Task details → Share an update → choose an audience and enter only public fields → review → confirm. The sender can withdraw. S34 lives in Settings → AI settings. An owner configures a model and daily limit. A member previews the eligible fields from Today or Clarify and confirms each request. No automatic completion or publication occurs.
+
 **Working pilot** — All clients open at S02. Create an account, verify by email and sign in to the Personal list. The header’s organisation selector switches private lists. **Manage** opens account settings with **Create organisation** and **Join with code**. In an organisation, the owner can create single-use invitations, view the roster and remove members. Signing out clears the current list, search and editor. See [current delivery](../TODO.md) for the difference between the working screens and the walkthrough below.
 
 [Open the interactive walkthrough locally](screens.html) · [Book and workflow guide](WORKFLOWS.md) · [Space configuration](SPACES.md) · [Milestones](PLAN.md)

@@ -169,7 +169,7 @@ func startLocal() {
 		log.Fatal(e)
 	}
 	c := cloud{testID, cfg.APIKey, localLookup}
-	s := service{identity: c.identity, db: db, client: map[string]string{"projectId": testID, "apiKey": c.webKey}}
+	s := service{ai: newAssistant(key, true), identity: c.identity, db: db, client: map[string]string{"projectId": testID, "apiKey": c.webKey}}
 	allowed := regexp.MustCompile("^[a-z0-9-]+[.](js|css|html|svg|webmanifest)$")
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != "127.0.0.1:4173" && r.Host != "localhost:4173" {

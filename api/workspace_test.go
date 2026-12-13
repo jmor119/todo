@@ -1,0 +1,204 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (fn roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
+
+type pilot struct {
+	t      *testing.T
+	svc    service
+	tenant string
+}
+
+func (p pilot) call(who, endpoint string, fields obj, status int) obj {
+	p.t.Helper()
+	body, _ := json.Marshal(fields)
+	method := "POST"
+	if fields == nil {
+		method = "GET"
+	} else if endpoint == "list" {
+		method = "PUT"
+	}
+	r := httptest.NewRequest(method, "/api/v1/"+endpoint, bytes.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+who)
+	r.Header.Set("X-Loops-Tenant", p.tenant)
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	p.svc.ServeHTTP(w, r)
+	if w.Code != status {
+		p.t.Fatalf("%s %s %v got %d want %d", who, endpoint, fields["action"], w.Code, status)
+	}
+	if strings.Contains(w.Body.String(), "sample-test-credential") {
+		p.t.Fatal("leaked secret")
+	}
+	var out obj
+	if status == 200 && json.Unmarshal(w.Body.Bytes(), &out) != nil {
+		p.t.Fatal("invalid JSON")
+	}
+	return out
+}
+func (p pilot) join(name string) {
+	x := p.call("owner", "tenants", obj{"action": "invite", "email": name + "@example.test", "tenant": p.tenant}, 200)
+	p.call(name, "tenants", obj{"action": "join", "code": x["code"]}, 200)
+}
+func newPilot(t *testing.T) pilot {
+	k := bytes.Repeat([]byte("1"), 32)
+	db, e := openDisk(filepath.Join(t.TempDir(), "db"), k)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p := pilot{t, service{db: db, ai: newAssistant(k, true), identity: func(_ context.Context, token string) (principal, error) {
+		return principal{token, token + "@example.test"}, nil
+	}}, "personal"}
+	p.tenant = p.call("owner", "tenants", obj{"action": "create", "name": "Pilot"}, 200)["id"].(string)
+	p.join("bob")
+	return p
+}
+func TestTeamProjectionsAndConsent(t *testing.T) {
+	p := newPilot(t)
+	p.join("eve")
+	p.call("outsider", "team", nil, 403)
+	bob := p.call("bob", "team", nil, 200)
+	req := obj{"action": "send", "to": bob["me"], "kind": "request", "version": bob["version"], "title": "Ask for a quote", "id": newID()}
+	p.call("owner", "team", req, 403)
+	ver := p.call("bob", "team", obj{"action": "intake", "version": bob["version"], "enabled": true}, 200)["version"]
+	req["version"] = ver
+	next := p.call("owner", "team", req, 200)["version"]
+	p.call("owner", "team", req, 409)
+	if len(p.call("eve", "team", nil, 200)["items"].([]any)) != 0 {
+		t.Fatal("third party saw a request")
+	}
+	p.call("owner", "team", obj{"action": "dismiss", "id": req["id"], "version": next}, 403)
+	p.call("bob", "team", obj{"action": "dismiss", "id": req["id"], "version": next}, 200)
+	req["kind"] = "share"
+	req["to"] = "all"
+	req["version"] = p.call("owner", "team", nil, 200)["version"]
+	next = p.call("owner", "team", req, 200)["version"]
+	if len(p.call("bob", "team", nil, 200)["items"].([]any)) != 1 {
+		t.Fatal("missing projection")
+	}
+	p.join("later")
+	if len(p.call("later", "team", nil, 200)["items"].([]any)) != 0 {
+		t.Fatal("audience expanded")
+	}
+	p.call("owner", "tenants", obj{"action": "remove", "member": "bob", "tenant": p.tenant}, 200)
+	p.call("bob", "team", nil, 403)
+	p.join("bob")
+	fresh := p.call("bob", "team", nil, 200)
+	if len(fresh["items"].([]any)) != 0 || fresh["enabled"].(bool) || fresh["me"] == bob["me"] {
+		t.Fatal("old access revived")
+	}
+	p.call("owner", "team", obj{"action": "withdraw", "id": req["id"], "version": next}, 409)
+	p.call("owner", "team", obj{"action": "withdraw", "id": req["id"], "version": p.call("owner", "team", nil, 200)["version"]}, 200)
+}
+func TestDelegation(t *testing.T) {
+	p := newPilot(t)
+	bob := p.call("bob", "team", nil, 200)
+	v := p.call("bob", "team", obj{"action": "intake", "version": bob["version"], "enabled": true}, 200)["version"]
+	id := newID()
+	v = p.call("owner", "team", obj{"action": "send", "id": id, "to": bob["me"], "kind": "delegate", "title": "Order parts", "version": v}, 200)["version"]
+	p.call("owner", "team", obj{"action": "accept", "id": id, "version": v}, 403)
+	p.call("bob", "team", obj{"action": "finish", "id": id, "version": v}, 400)
+	for _, step := range [][2]string{{"bob", "counter"}, {"owner", "agree"}, {"bob", "start"}, {"bob", "finish"}} {
+		v = p.call(step[0], "team", obj{"action": step[1], "date": "2027-02-06", "id": id, "version": v}, 200)["version"]
+	}
+	for _, u := range []string{"owner", "bob"} {
+		item := p.call(u, "team", nil, 200)["items"].([]any)[0].(map[string]any)
+		if item["state"] != "Done" || item["date"] != "2027-02-06" {
+			t.Fatal("different commitment")
+		}
+	}
+}
+func TestAISecretsScopeVersionBudget(t *testing.T) {
+	p := newPilot(t)
+	conf := obj{"action": "configure", "provider": "openai", "model": "model-1", "limit": 1, "key": "sample-test-credential"}
+	p.call("bob", "ai", conf, 403)
+	p.call("guest", "ai", nil, 403)
+	info := p.call("owner", "ai", conf, 200)
+	conf["version"] = info["version"]
+	conf["provider"] = "local"
+	p.call("owner", "ai", conf, 400)
+	doc, _ := p.svc.db.read(context.Background(), "teamAI/"+p.tenant)
+	if bytes.Contains(doc.Data, []byte("sample-test-credential")) {
+		t.Fatal("credential not encrypted")
+	}
+	var settings aiSettings
+	json.Unmarshal(doc.Data, &settings)
+	if _, e := p.svc.ai.open("personalAI/owner/openai", settings.Profiles["openai"].Box); e == nil {
+		t.Fatal("key replayed in another scope")
+	}
+	list := p.call("bob", "list", obj{"data": obj{"version": 1, "spaces": []string{}, "projects": []string{}, "items": []obj{
+		{"id": "a", "list": "ready", "title": "Choose me", "input": "private original", "minutes": 5, "energy": "Low", "context": "Home", "priority": 2, "space": "blue"},
+		{"id": "b", "list": "inbox", "title": "private title", "space": "green"},
+	}}}, 200)
+	calls := 0
+	p.svc.ai.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		calls++
+		body, _ := io.ReadAll(r.Body)
+		if !bytes.Contains(body, []byte("Choose me")) || bytes.Contains(body, []byte("private")) || r.Header.Get("Authorization") != "Bearer sample-test-credential" || r.URL.String() != routes["openai"] {
+			t.Fatal("unsafe AI request")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"{\"choice\":1,\"reason\":\"quick\"}"}}]}`))}, nil
+	})
+	q := obj{"version": info["version"], "action": "rank", "ids": []string{"a"}, "listVersion": list["version"], "scope": "red"}
+	p.call("bob", "ai", q, 400)
+	q["scope"] = "blue"
+	p.call("owner", "ai", q, 409)
+	if p.call("bob", "ai", q, 200)["id"] != "a" {
+		t.Fatal("wrong action")
+	}
+	p.call("bob", "ai", q, 409)
+	fresh := p.call("bob", "ai", nil, 200)
+	if fresh["log"] != nil || fresh["admin"].(bool) {
+		t.Fatal("member got admin metadata")
+	}
+	q["version"] = fresh["version"]
+	p.call("bob", "ai", q, 429)
+	if calls != 1 {
+		t.Fatal("double billed")
+	}
+	p.tenant = "personal"
+	if p.call("owner", "ai", nil, 200)["active"] != "" {
+		t.Fatal("cross tenant AI")
+	}
+}
+func TestProviderBoundaries(t *testing.T) {
+	a := newAssistant(bytes.Repeat([]byte("x"), 32), true)
+	for _, provider := range []string{"openai", "claude", "grok", "local"} {
+		a.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() != routes[provider] {
+				t.Fatal("wrong endpoint")
+			}
+			if provider == "local" && r.Header.Get("Authorization") != "" {
+				t.Fatal("credential passed to local endpoint")
+			}
+			if provider == "claude" && r.Header.Get("x-api-key") == "" {
+				t.Fatal("missing header")
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"content":[{"text":"{\"suggestion\":\"Call Pat\"}"}],"choices":[{"message":{"content":"{\"suggestion\":\"Call Pat\"}"}}]}`))}, nil
+		})
+		out, e := a.ask(context.Background(), provider, "sample", "synthetic", "clarify", []candidate{{Title: "Pat"}})
+		if e != nil || out["suggestion"] != "Call Pat" {
+			t.Fatal(provider, e)
+		}
+	}
+	a.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"{\"choice\":99}"}}]}`))}, nil
+	})
+	if _, e := a.ask(context.Background(), "openai", "sample", "synthetic", "rank", []candidate{{Title: "Test"}}); !errors.Is(e, unavailable) {
+		t.Fatal("accepted unknown action")
+	}
+}
