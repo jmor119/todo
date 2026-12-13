@@ -21,7 +21,9 @@ Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify 
 
 ### Personal work and organisations
 
-Start in **Personal**. Under **Manage** create an organisation or join with an invitation code. Owners can invite a verified email and manage members. Give the code to that person privately. Codes expire in 24 hours and work once. Switch organisations from the header. The selected list, spaces, calendar and review are private to your membership, including when you own an organisation. Use **Team board** to allow incoming capture requests, review them privately or accept a delegation. In task details choose **Share an update** to write a separate title, optionally include status, a date or a category and preview the audience. These are snapshots. The original task stays private. The board supports proposing dates, reassigning, starting and completing a delegation.
+Start in **Personal**. Under **Manage** create an organisation or join with an invitation code. Owners can invite a verified email and manage members. Give the code to that person privately. Codes expire in 24 hours and work once. Switch organisations from the header. The selected list, spaces, calendar and review are private to your membership, including when you own an organisation. Use **Team board** to allow incoming capture requests, review them privately or accept a delegation. In task details choose **Share an update** to write a separate title, optionally include status, a date or a category and preview the audience. These are snapshots. The original task stays private. The board supports proposing dates, reassigning, starting and completing a delegation. The Inbox, Next Actions, Waiting For and Done views show live team commitments separately from the private tasks when viewing all spaces. Today flags follow-ups due and offers requiring a reply.
+
+Owners can create a **shared space** with a subset of a team. Adding people never releases older updates. Removing someone withdraws their access. Choose **Share category** to select one private space and category, write up to 12 shared titles and check the recipient list before sending. In **Manage spaces** choose separate privacy prompts for manual and imported work. Neither choice publishes anything automatically.
 
 ### Use voice or an assistant
 
@@ -31,7 +33,9 @@ The [MCP guide](docs/RELEASE.md#mcp-pilot) describes the local stdio and hosted 
 
 ### Connect accounts and review your day
 
-Use **Today → Start guided sweep** to gather loose ends in four passes. **Projects → Plan & checklist** saves planning notes, milestones and checklist progress. **Weekly Review → Review horizons** keeps longer-term goals separate from the task list. Dated next actions can repeat daily, on weekdays, weekly or monthly after completion.
+Use **Today → Start guided sweep** to gather loose ends in four passes. **Projects → Plan & checklist** saves planning notes, milestones and checklist progress. **Weekly Review → Review horizons** keeps longer-term goals separate from the task list. Dated next actions can repeat daily, on weekdays, weekly or monthly after completion. Under **Weekly Review → Agendas**, group questions by person or meeting and add an optional date. Turn on an in-app daily check-in under **Settings → Edit preferences**.
+
+If a space needs timesheets, turn on **Offer Tally drafts** in its settings. Choose **Tally draft** on a completed action. Provide actual minutes and review the description. The copyable draft is non-billable. Submission is a separate decision in a client connected to Tally.
 
 **Calendar → Combine my calendars** reads a private snapshot from your personal and organisation lists for the current session. It also accounts for those commitments when suggesting actions. Use Agenda, Week or Month to navigate. **Connections → Add account** supports multiple authorised Gmail, Outlook, Google Calendar, Microsoft calendar, Jira and Go accounts after [provider registration](docs/RELEASE.md#account-connections). Choose a collection, check private spaces, save its mapping and preview the items to import. The first space owns the task. Extra links show the same item without making it public. These are bounded, user-requested previews. Background synchronisation and provider updates remain planned.
 
@@ -107,7 +111,7 @@ Start without a space or create your own. Each organisation manages its own spac
 
 ## Implementation and planned services
 
-The pilot uses one web interface, a Windows WebView2 host and an Android WebView host. The Go service targets request-billed Cloud Run, with Firebase Authentication, Firestore and Hosting separated by environment. Firebase email authentication is configured. Hosted storage and the API deployment are pending. A local MCP process can expose one authorised space to a client. Full remote MCP, team permissions and voice commands remain planned. The first version can recommend work without paying for an AI call. Team administrators can later enable a cloud model or a local endpoint. Tally handles optional timesheets.
+The pilot uses one web interface, a Windows WebView2 host and an Android WebView host. The Go service targets request-billed Cloud Run, with Firebase Authentication, Firestore and Hosting separated by environment. Firebase email authentication is configured. Hosted storage and the API deployment are pending. The local MCP process and hosted MCP pilot each expose one authorised space. Remote client compatibility remains unverified. Core recommendations require no paid AI calls. Model requests are opt-in and subject to a daily cap.
 
 The public product pages belong in the existing FierceSpeed site in Chronological. The public **Open web app** link will lead to a separate signed-in Firebase Hosting site for the full task app. All three clients use the same service and account. The working name is **Closing the Loops**, shortened to **Loops** on small screens. Public paths are provisional.
 

@@ -26,6 +26,7 @@ const catalog = [
           'active',
           'paused',
           'waiting',
+          'agenda',
           'someday',
           'tickler',
           'reference',
@@ -39,9 +40,23 @@ const catalog = [
   ),
   tool('get_item', 'Inspect one item in the selected scope.', { id: itemId }, ['id']),
   tool('next_action', 'Suggest one existing ready action using the current context and free time.'),
-  tool('search_items','Search titles and categories in this space.',{query:title,offset:{type:'integer',minimum:0}},['query']),
-  tool('agenda','Read dated work in this space for an inclusive date range.',{from:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'},through:{type:'string',pattern:'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'},offset:{type:'integer',minimum:0}},['from','through']),
-  tool('list_projects','List outcomes in this space.',{offset:{type:'integer',minimum:0}}),
+  tool(
+    'search_items',
+    'Search titles and categories in this space.',
+    { query: title, offset: { type: 'integer', minimum: 0 } },
+    ['query'],
+  ),
+  tool(
+    'agenda',
+    'Read dated work in this space for an inclusive date range.',
+    {
+      from: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      through: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      offset: { type: 'integer', minimum: 0 },
+    },
+    ['from', 'through'],
+  ),
+  tool('list_projects', 'List outcomes in this space.', { offset: { type: 'integer', minimum: 0 } }),
   tool('capture', 'Save a private note for later clarification.', { title }, ['title'], false),
   tool(
     'clarify',
@@ -49,7 +64,7 @@ const catalog = [
     {
       id: itemId,
       title,
-      list: { enum: ['ready', 'waiting', 'reference', 'someday', 'tickler'] },
+      list: { enum: ['ready', 'waiting', 'agenda', 'reference', 'someday', 'tickler'] },
       who: { type: 'string', maxLength: 120 },
       date: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
       minutes: { type: 'integer', minimum: 1, maximum: 1440 },
@@ -134,14 +149,28 @@ export function server({ project, token, scope, tenant = 'personal', write = fal
     const permitted = data.items.filter((i) => i.space === space && i.list !== 'trash');
     const target = permitted.find((i) => i.id === args.id);
     if (args.id && !target) throw Error('Item unavailable.');
-    if (['list_projects','search_items','agenda'].includes(name)) {
-      const start=args.offset||0;
+    if (['list_projects', 'search_items', 'agenda'].includes(name)) {
+      const start = args.offset || 0;
       let rows;
-      if(name==='list_projects')rows=data.projects.filter(p=>p.space===space).map(({id,name,closed})=>({id,name,closed}));
-      else if(name==='search_items')rows=permitted.filter(i=>[i.title,i.category].some(v=>v&&v.toLowerCase().includes(args.query.toLowerCase()))).map(view);
-      else rows=permitted.filter(i=>i.date>=args.from&&i.date<=args.through&&i.list!=='done')
-        .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(view);
-      return {items:rows.slice(start,start+50),nextOffset:start+50<rows.length?start+50:null};
+      if (name === 'list_projects')
+        rows = data.projects
+          .filter((p) => p.space === space)
+          .map(({ id, name, closed }) => ({ id, name, closed }));
+      else if (name === 'search_items')
+        rows = permitted
+          .filter((i) =>
+            [i.title, i.category].some((v) => v && v.toLowerCase().includes(args.query.toLowerCase())),
+          )
+          .map(view);
+      else
+        rows = permitted
+          .filter((i) => i.date >= args.from && i.date <= args.through && i.list !== 'done')
+          .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+          .map(view);
+      return {
+        items: rows.slice(start, start + 50),
+        nextOffset: start + 50 < rows.length ? start + 50 : null,
+      };
     }
     if (name === 'list_items') {
       const start = args.offset || 0,
@@ -192,8 +221,7 @@ export function server({ project, token, scope, tenant = 'personal', write = fal
     if (message.method !== 'tools/call') return error(-32601, 'Unknown method.');
     const { name, arguments: args = {} } = message.params || {};
     const t = tools.find((t) => t.name === name);
-    if (!t || !validArgs(t.inputSchema, args))
-      return error(-32602, 'Tool unavailable or invalid arguments.');
+    if (!t || !validArgs(t.inputSchema, args)) return error(-32602, 'Tool unavailable or invalid arguments.');
     try {
       return reply({ content: [{ type: 'text', text: JSON.stringify(await execute(name, args)) }] });
     } catch {

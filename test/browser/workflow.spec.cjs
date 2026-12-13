@@ -22,8 +22,19 @@ test.beforeEach(async ({ page }) => {
       });
     if (req.headers()['x-loops-tenant'] !== 'personal') return route.fulfill({ status: 403 });
     if (path === '/api/v1/ai') {
-      if(req.method()==='GET')return route.fulfill({json:{admin:true,local:true,active:'openai',models:{openai:'synthetic'},version:'cfg',limit:3,used:0}});
-      return route.fulfill({json:{suggestion:'Call Sam about the invoice'}});
+      if (req.method() === 'GET')
+        return route.fulfill({
+          json: {
+            admin: true,
+            local: true,
+            active: 'openai',
+            models: { openai: 'synthetic' },
+            version: 'cfg',
+            limit: 3,
+            used: 0,
+          },
+        });
+      return route.fulfill({ json: { suggestion: 'Call Sam about the invoice' } });
     }
     if (req.method() === 'PUT') list = req.postDataJSON().data;
     return route.fulfill({ json: { data: list, version: 'v1' } });
@@ -89,21 +100,42 @@ test('offline shell hides the private list and excludes API traffic', async ({ p
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
   expect(await page.evaluate(async () => !!(await caches.match('/api/v1/list')))).toBe(false);
 });
-test('AI clarification is previewed and requires a decision',async ({page})=>{
+test('AI clarification is previewed and requires a decision', async ({ page }) => {
   await page.goto('/');
   await signIn(page);
-  const click = name => page.getByRole('button',{name,exact:true}).click();
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
   await click('Capture');
   await page.locator('textarea').fill('Invoice');
   await click('Save to Inbox');
   await click('Clarify');
   await click('Suggest a next action');
-  const dialog=page.getByRole('dialog');
+  const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('synthetic');
   await click('Send for suggestion');
   await click('Use in Clarify');
   await expect(dialog.getByLabel('Next action or title')).toHaveValue('Call Sam about the invoice');
   await click('Save decision');
   await click('Today');
-  await expect(page.getByRole('heading',{name:'Call Sam about the invoice'})).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Call Sam about the invoice' })).toBeVisible();
+});
+test('guided sweep saves each pass and resumes after signing in again', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page);
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  await click('Start guided sweep');
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('textarea').fill('Update the kitchen list\nCall a friend');
+  await click('Save and continue');
+  await expect(dialog).toContainText('Pass 2 of 4');
+  await page.reload();
+  await signIn(page);
+  await click('Resume sweep');
+  await expect(dialog).toContainText('Pass 2 of 4');
+  await click('Save and continue');
+  await expect(dialog).toContainText('Pass 3 of 4');
+  await click('Save and continue');
+  await click('Finish sweep');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('main .task')).toHaveCount(2);
+  await expect(page.locator('main')).toContainText('Call a friend');
 });

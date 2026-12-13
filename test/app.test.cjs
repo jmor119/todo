@@ -58,7 +58,7 @@ async function open(t, saved = null, signedOut = false) {
       if (body.action === 'invite') return Response.json({ code: 'single-use-code' });
       return Response.json({ email, tenants: fixture.tenants });
     }
-    if (url.endsWith('/connections'))return Response.json(fixture.source(body));
+    if (url.endsWith('/connections')) return Response.json(fixture.source(body));
     if (url.endsWith('/ai') || url.endsWith('/team')) {
       assert(fixture.workspace);
       return Response.json(fixture.workspace(url, req.method, body, req.headers['X-Loops-Tenant']));
@@ -90,8 +90,7 @@ async function open(t, saved = null, signedOut = false) {
     const container = d.querySelector(area || (d.querySelector('dialog').open ? 'dialog' : '#app'));
     const button = [...container.querySelectorAll('button')].find(
       (b) =>
-        b.textContent.trim().replace(/^(Inbox)\d+$/, '$1') === text ||
-        b.getAttribute('aria-label') === text,
+        b.textContent.trim().replace(/^(Inbox)\d+$/, '$1') === text || b.getAttribute('aria-label') === text,
     );
     assert(button, 'Missing button ' + text + ' in ' + container.textContent.trim().slice(0, 550));
     button.click();
@@ -388,161 +387,234 @@ test('organisation switching clears previous work, loss of access closes the lis
   a.has('Your access changed');
   assert(!a.d.querySelector('aside') && !a.d.querySelector('dialog').open);
 });
-test('AI setup is scoped, preview is explicit and the user saves the suggestion', async t=>{
-  const a=await open(t);
-  const info={admin:true,local:true,models:{},limit:10,used:0,version:'v1',active:''};
-  let asks=0;
-  a.fixture.workspace=(url,method,body,tenant)=>{
-    assert.equal(tenant,'personal');
-    if(method==='GET')return info;
-    if(body.action==='configure'){
-      assert.equal(body.key,'synthetic-value');
-      info.active='claude';info.models.claude=body.model;info.version='v2';
+test('AI setup is scoped, preview is explicit and the user saves the suggestion', async (t) => {
+  const a = await open(t);
+  const info = { admin: true, local: true, models: {}, limit: 10, used: 0, version: 'v1', active: '' };
+  let asks = 0;
+  a.fixture.workspace = (url, method, body, tenant) => {
+    assert.equal(tenant, 'personal');
+    if (method === 'GET') return info;
+    if (body.action === 'configure') {
+      assert.equal(body.key, 'synthetic-value');
+      info.active = 'claude';
+      info.models.claude = body.model;
+      info.version = 'v2';
       return info;
     }
-    assert.equal(body.version,'v2');
-    assert.equal(body.ids.length,1);
+    assert.equal(body.version, 'v2');
+    assert.equal(body.ids.length, 1);
     asks++;
-    return body.action==='clarify'?{suggestion:'Ask Jo for a quote'}:{id:body.ids[0],reason:'Priority'};
+    return body.action === 'clarify'
+      ? { suggestion: 'Ask Jo for a quote' }
+      : { id: body.ids[0], reason: 'Priority' };
   };
   await a.click('Settings');
   await a.click('AI settings');
   a.d.querySelector('[data-action="ws-config"][data-id="claude"]').click();
-  a.set('model','sample-model');
-  a.set('apiKey','synthetic-value');
+  a.set('model', 'sample-model');
+  a.set('apiKey', 'synthetic-value');
   await a.click('Save and activate');
   a.has('sample-model');
   assert(!a.d.body.innerHTML.includes('synthetic-value'));
   await a.click('Close');
   await a.click('Capture');
-  a.set('title','Quote');
+  a.set('title', 'Quote');
   await a.click('Save to Inbox');
   await a.click('Clarify');
   await a.click('Suggest a next action');
-  assert.equal(asks,0);
+  assert.equal(asks, 0);
   await a.click('Send for suggestion');
-  assert.equal(a.state().items[0].list,'inbox');
+  assert.equal(a.state().items[0].list, 'inbox');
   await a.click('Use in Clarify');
   await a.click('Save decision');
-  assert.equal(a.state().items[0].title,'Ask Jo for a quote');
+  assert.equal(a.state().items[0].title, 'Ask Jo for a quote');
   assert(!a.save().includes('synthetic-value'));
   await a.click('Today');
   await a.click('Ask AI');
   await a.click('Send for suggestion');
   await a.click('View action');
-  assert.equal(asks,2);
-  assert.equal(a.state().items[0].list,'ready');
+  assert.equal(asks, 2);
+  assert.equal(a.state().items[0].list, 'ready');
 });
-test('team capture requires recipient preview and never sends a private list',async t=>{
-  const a=await open(t);
-  const sent=[];
-  a.fixture.workspace=(url,method,body,tenant)=>{
-    assert.equal(tenant,'b'.repeat(32));
-    if(method==='POST')sent.push(body);
-    return {me:'a',members:[{id:'b',email:'sam@example.test',intake:true}],version:'v1',items:[],enabled:false};
+test('team capture requires recipient preview and never sends a private list', async (t) => {
+  const a = await open(t);
+  const sent = [];
+  a.fixture.workspace = (url, method, body, tenant) => {
+    assert.equal(tenant, 'b'.repeat(32));
+    if (method === 'POST') sent.push(body);
+    return {
+      me: 'a',
+      members: [{ id: 'b', email: 'sam@example.test', intake: true }],
+      version: 'v1',
+      items: [],
+      enabled: false,
+    };
   };
   await a.click('Settings');
   await a.click('Create organisation');
-  a.set('name','Studio');
+  a.set('name', 'Studio');
   await a.click('Create');
   await a.click('Capture');
-  a.set('title','Phone supplier');
+  a.set('title', 'Phone supplier');
   await a.click('Capture for a teammate');
-  a.set('to','b');
+  a.set('to', 'b');
   await a.click('Review before sending');
-  assert.equal(sent.length,0);
+  assert.equal(sent.length, 0);
   a.has('sam@example.test');
   await a.click('Confirm and send');
-  assert.equal(sent[0].title,'Phone supplier');
-  assert.deepEqual(Object.keys(sent[0]).sort(),['action','id','kind','title','to','version']);
+  assert.equal(sent[0].title, 'Phone supplier');
+  assert.deepEqual(Object.keys(sent[0]).sort(), ['action', 'id', 'kind', 'title', 'to', 'version']);
   a.has('Team board');
 });
-test('guided sweep saves passes, plans and checklists with an actionable outcome',async t=>{
- const a=await open(t);
- await a.click('Start guided sweep');
- a.set('thoughts','Phone Pat\nBuy milk');
- await a.click('Save and continue');
- a.has('Digital inboxes');
- assert.equal(a.state().items.length,2);
- await a.click('Close');
- await a.click('Resume sweep');
- a.has('Digital inboxes');
- await a.click('Close');
- await a.click('Projects');
- await a.click('New project');
- a.set('outcome','Holiday booked');
- await a.click('Save project');
- await a.click('Plan & checklist');
- a.set('checklist','Book travel\nArrange cover');
- a.set('next','Email travel agent');
- await a.click('Save plan');
- a.has('Email travel agent');
- a.d.querySelector('[data-step="0"]').click();
- await tick();
- assert.match(a.state().projects[0].checklist,/^\[x\]/);
+test('guided sweep saves passes, plans and checklists with an actionable outcome', async (t) => {
+  const a = await open(t);
+  await a.click('Start guided sweep');
+  a.set('thoughts', 'Phone Pat\nBuy milk');
+  await a.click('Save and continue');
+  a.has('Digital inboxes');
+  assert.equal(a.state().items.length, 2);
+  await a.click('Close');
+  await a.click('Resume sweep');
+  a.has('Digital inboxes');
+  await a.click('Close');
+  await a.click('Projects');
+  await a.click('New project');
+  a.set('outcome', 'Holiday booked');
+  await a.click('Save project');
+  await a.click('Plan & checklist');
+  a.set('checklist', 'Book travel\nArrange cover');
+  a.set('next', 'Email travel agent');
+  await a.click('Save plan');
+  a.has('Email travel agent');
+  a.d.querySelector('[data-step="0"]').click();
+  await tick();
+  assert.match(a.state().projects[0].checklist, /^\[x\]/);
 });
-test('combined calendar includes personal events privately and clears after switching lists',async t=>{
- const a=await open(t);
- await a.click('Calendar');
- await a.click('Add appointment');
- a.set('title','Home meeting');a.set('time','10:00');
- await a.click('Save');
- await a.click('Settings');
- await a.click('Create organisation');
- a.set('name','Studio');
- await a.click('Create');
- await a.click('Calendar');
- assert(!a.d.body.textContent.includes('Home meeting'));
- await a.click('Combine my calendars');
- a.has('Home meeting');
- a.set('calendarView','month');
- assert(a.d.querySelectorAll('.month-grid button').length>=28);
- await a.click('Current list only');
- assert(!a.d.body.textContent.includes('Home meeting'));
+test('combined calendar includes personal events privately and clears after switching lists', async (t) => {
+  const a = await open(t);
+  await a.click('Calendar');
+  await a.click('Add appointment');
+  a.set('title', 'Home meeting');
+  a.set('time', '10:00');
+  await a.click('Save');
+  await a.click('Settings');
+  await a.click('Create organisation');
+  a.set('name', 'Studio');
+  await a.click('Create');
+  await a.click('Calendar');
+  assert(!a.d.body.textContent.includes('Home meeting'));
+  await a.click('Combine my calendars');
+  a.has('Home meeting');
+  a.set('calendarView', 'month');
+  assert(a.d.querySelectorAll('.month-grid button').length >= 28);
+  await a.click('Current list only');
+  assert(!a.d.body.textContent.includes('Home meeting'));
 });
-test('one account source can be mapped to two private spaces without duplicate captures',async t=>{
-  const D=require('../app/domain.js');
-  const data=D.blank();
-  D.space(data,'Office');D.space(data,'Business');
-  const a=await open(t,JSON.stringify(data));
-  const entry={id:'connection',label:'Office mail',provider:'gmail',routes:{}};
-  const book={links:[entry],version:'a',available:{gmail:true},callback:'http://localhost/return.html'};
-  a.fixture.source=(body)=>{
-    if(body.action==='collections')return {version:'a',collections:[{id:'one',name:'Inbox'}]};
-    if(body.action==='preview')return {version:'a',items:[{key:'mail1',title:'Check quote'}]};
-    if(body.action==='route')entry.routes.one=body.spaces;
+test('one account source can be mapped to two private spaces without duplicate captures', async (t) => {
+  const D = require('../app/domain.js');
+  const data = D.blank();
+  D.space(data, 'Office');
+  D.space(data, 'Business');
+  const a = await open(t, JSON.stringify(data));
+  const entry = { id: 'connection', label: 'Office mail', provider: 'gmail', routes: {} };
+  const book = {
+    links: [entry],
+    version: 'a',
+    available: { gmail: true },
+    callback: 'http://localhost/return.html',
+  };
+  a.fixture.source = (body) => {
+    if (body.action === 'collections') return { version: 'a', collections: [{ id: 'one', name: 'Inbox' }] };
+    if (body.action === 'preview') return { version: 'a', items: [{ key: 'mail1', title: 'Check quote' }] };
+    if (body.action === 'route') entry.routes.one = body.spaces;
     return book;
   };
-  await a.click('Connections','aside');
+  await a.click('Connections', 'aside');
   await a.click('Manage accounts');
   await a.click('Choose source');
-  for (const c of a.d.querySelectorAll('[name=routes]'))c.click();
+  for (const c of a.d.querySelectorAll('[name=routes]')) c.click();
   await a.click('Save mapping');
-  for(let n=0;n<2;n++){
-    if(n)await a.click('Manage accounts');
+  for (let n = 0; n < 2; n++) {
+    if (n) await a.click('Manage accounts');
     await a.click('Choose source');
-    assert.equal(a.d.querySelectorAll('[name=routes]:checked').length,2);
+    assert.equal(a.d.querySelectorAll('[name=routes]:checked').length, 2);
     await a.click('Preview items');
     a.d.querySelector('[name=selected]').click();
     await a.click('Import selected');
   }
-  const d=a.state();
-  assert.equal(d.items.length,1);
-  assert.equal(d.items[0].space,d.spaces[0].id);
-  assert.deepEqual(d.items[0].also,[d.spaces[1].id]);
+  const d = a.state();
+  assert.equal(d.items.length, 1);
+  assert.equal(d.items[0].space, d.spaces[0].id);
+  assert.deepEqual(d.items[0].also, [d.spaces[1].id]);
 });
-test('social provider availability is separate from authorising task sources',async t=>{
-  const a=await open(t,null,true);
+test('social provider availability is separate from authorising task sources', async (t) => {
+  const a = await open(t, null, true);
   await a.click('Google or Microsoft sign-in');
   a.has('Social sign-in needs an administrator');
-  assert.equal(a.d.querySelector('aside'),null);
-  a.w.LoopsAuth.prepareSocial=async()=>['google.com'];
-  a.w.LoopsAuth.social=async p=>{
-    assert.equal(p,'google.com');
-    return {email:'social@example.test',getIdToken:async()=>'fake-session'};
+  assert.equal(a.d.querySelector('aside'), null);
+  a.w.LoopsAuth.prepareSocial = async () => ['google.com'];
+  a.w.LoopsAuth.social = async (p) => {
+    assert.equal(p, 'google.com');
+    return { email: 'social@example.test', getIdToken: async () => 'fake-session' };
   };
   await a.click('Google or Microsoft sign-in');
   await a.click('Continue with Google');
   a.has('Capture');
   assert(!a.fixture.calls.includes('/api/v1/connections'));
+});
+test('agendas group talking points by person and preserve the date', async (t) => {
+  const a = await open(t);
+  await a.click('Weekly Review', 'aside');
+  await a.click('Agendas', 'main');
+  await a.click('Add topic');
+  a.set('title', 'Discuss trip arrangements');
+  a.set('who', 'Jo');
+  a.set('date', '2027-01-11');
+  await a.click('Save');
+  assert.equal(a.state().items[0].list, 'agenda');
+  assert.equal(a.state().items[0].date, '2027-01-11');
+  assert.match(a.d.querySelector('main').textContent, /Jo/);
+  await a.click('Calendar', 'aside');
+  a.set('calendarDate', '2027-01-11');
+  assert.match(a.d.querySelector('main').textContent, /Discuss trip arrangements/);
+});
+test('delegation views use current team state and disappear on account change', async (t) => {
+  const a = await open(t);
+  const posts = [
+    {
+      kind: 'delegate',
+      title: 'My accepted task',
+      state: 'Accepted',
+      from: 'b',
+      to: 'a',
+      date: '2021-01-01',
+    },
+    { kind: 'delegate', title: 'Sent by me', state: 'New date proposed', from: 'a', to: 'b' },
+    { kind: 'request', title: 'Proposed note', state: 'Pending', from: 'b', to: 'a' },
+    { kind: 'delegate', title: 'Finished task', state: 'Done', from: 'a', to: 'b' },
+  ];
+  a.fixture.workspace = () => ({ me: 'a', members: [{ id: 'b', email: 'sam@example.test' }], items: posts });
+  await a.click('Settings');
+  await a.click('Create organisation');
+  a.set('name', 'Studio');
+  await a.click('Create');
+  await a.click('Today', 'aside');
+  a.has('Team follow-ups');
+  for (const [page, title] of [
+    ['Next Actions', 'My accepted task'],
+    ['Waiting For', 'Sent by me'],
+    ['Inbox', 'Proposed note'],
+    ['Done', 'Finished task'],
+  ]) {
+    await a.click(page, 'aside');
+    const view = a.d.querySelector('[data-commitments]').textContent;
+    assert.deepEqual(
+      posts.filter((p) => view.includes(p.title)).map((p) => p.title),
+      [title],
+    );
+  }
+  a.set('tenant', 'personal');
+  await tick();
+  assert.equal(a.d.querySelector('[data-commitments]'), null);
+  assert(!a.d.body.textContent.includes('Finished task'));
 });

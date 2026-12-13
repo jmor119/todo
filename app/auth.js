@@ -72,45 +72,61 @@
   // Load the hosted web OAuth SDK only after a user asks for a social provider.
   let sdk, socialAuth;
   const integrity = {
-    app:'sha384-vUeQRrZnYEGSJG28QTRheyEPzsOvJZ7eZtcwAXRYwqdXxbds3zzelpA5IkfJst4T',
-    auth:'sha384-8vGoPNF0eSBQDVwYPTtpMBKGLPlwt3i4Fcm0S2n/yBS9Hm/K73f8BEbq5QVm8LGu'
+    app: 'sha384-vUeQRrZnYEGSJG28QTRheyEPzsOvJZ7eZtcwAXRYwqdXxbds3zzelpA5IkfJst4T',
+    auth: 'sha384-8vGoPNF0eSBQDVwYPTtpMBKGLPlwt3i4Fcm0S2n/yBS9Hm/K73f8BEbq5QVm8LGu',
   };
   function script(part) {
-    return new Promise((resolve, reject)=>{
-      const el=document.createElement('script');
-      el.integrity=integrity[part];
-      el.crossOrigin='anonymous';
-      el.src='https://www.gstatic.com/firebasejs/13.4.0/firebase-'+part+'-compat.js';
-      el.onload=resolve;
-      el.onerror=()=>reject(Error('Provider sign-in could not load. Try signing in by email.'));
+    return new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.integrity = integrity[part];
+      el.crossOrigin = 'anonymous';
+      el.src = 'https://www.gstatic.com/firebasejs/13.4.0/firebase-' + part + '-compat.js';
+      el.onload = resolve;
+      el.onerror = () => reject(Error('Provider sign-in could not load. Try signing in by email.'));
       document.head.append(el);
     });
   }
-  async function prepareSocial(){
-    const cfg=await config();
-    const enabled=['google.com','microsoft.com'].filter(p=>cfg.social?.split(',').includes(p));
-    if(native||!enabled.length)throw Error('Social sign-in needs an administrator to configure a provider. Email sign-in is available.');
-    sdk ||= (async()=>{
-      await script('app');await script('auth');
-      const app=root.firebase.initializeApp({apiKey:cfg.apiKey,projectId:project,appId:cfg.appId,authDomain:project+'.firebaseapp.com'},'loops-session');
-      socialAuth=app.auth();
+  async function prepareSocial() {
+    const cfg = await config();
+    const enabled = ['google.com', 'microsoft.com'].filter((p) => cfg.social?.split(',').includes(p));
+    if (native || !enabled.length)
+      throw Error(
+        'Social sign-in needs an administrator to configure a provider. Email sign-in is available.',
+      );
+    sdk ||= (async () => {
+      await script('app');
+      await script('auth');
+      const app = root.firebase.initializeApp(
+        {
+          apiKey: cfg.apiKey,
+          projectId: project,
+          appId: cfg.appId,
+          authDomain: project + '.firebaseapp.com',
+        },
+        'loops-session',
+      );
+      socialAuth = app.auth();
       await socialAuth.setPersistence(root.firebase.auth.Auth.Persistence.NONE);
     })();
     await sdk;
     return enabled;
   }
-  async function social(provider){
-    if(!socialAuth||!['google.com','microsoft.com'].includes(provider))throw Error('Choose a sign-in provider.');
-    const p=provider==='google.com'?new root.firebase.auth.GoogleAuthProvider():new root.firebase.auth.OAuthProvider('microsoft.com');
-    p.setCustomParameters({prompt:'select_account'});
-    try{
-      const {user}=await socialAuth.signInWithPopup(p);
-      if(!user.email||!user.emailVerified)throw Error();
-      const token=await user.getIdToken();
-      return {email:user.email,getIdToken:async()=>token};
-    }catch{
+  async function social(provider) {
+    if (!socialAuth || !['google.com', 'microsoft.com'].includes(provider))
+      throw Error('Choose a sign-in provider.');
+    const p =
+      provider === 'google.com'
+        ? new root.firebase.auth.GoogleAuthProvider()
+        : new root.firebase.auth.OAuthProvider('microsoft.com');
+    p.setCustomParameters({ prompt: 'select_account' });
+    try {
+      const { user } = await socialAuth.signInWithPopup(p);
+      if (!user.email || !user.emailVerified) throw Error();
+      const token = await user.getIdToken();
+      return { email: user.email, getIdToken: async () => token };
+    } catch {
       throw Error('Sign-in did not finish. Use a verified email, or sign in with your existing method.');
-    }finally{
+    } finally {
       await socialAuth.signOut();
     }
   }

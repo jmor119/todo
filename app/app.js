@@ -81,6 +81,7 @@
     calendar: 'Calendar',
     projects: 'Projects',
     waiting: 'Waiting For',
+    agenda: 'Agendas',
     review: 'Weekly Review',
     done: 'Done',
     someday: 'Someday / Maybe',
@@ -94,8 +95,18 @@
     connections: 'Connections',
   };
   const primary = ['today', 'inbox', 'actions', 'calendar', 'projects', 'waiting', 'review', 'done'];
-  const secondary = ['tickler', 'someday', 'reference', 'trash', 'spaces', 'connections', 'settings'];
+  const secondary = [
+    'agenda',
+    'tickler',
+    'someday',
+    'reference',
+    'trash',
+    'spaces',
+    'connections',
+    'settings',
+  ];
   const stateNames = {
+    agenda: 'Agenda',
     inbox: 'Inbox',
     ready: 'Ready',
     active: 'In progress',
@@ -124,11 +135,7 @@
     ['Look back', 'Review the last two to three weeks for missed promises.', 'calendar'],
     ['Look ahead', 'Check upcoming commitments and capture preparation work.', 'calendar'],
     ['Follow up', 'Do you have what you need? Update your outstanding follow-ups.', 'waiting'],
-    [
-      'Review project outcomes',
-      'Check every open project for an action, date or genuine wait.',
-      'projects',
-    ],
+    ['Review project outcomes', 'Check every open project for an action, date or genuine wait.', 'projects'],
     [
       'Check responsibilities',
       'Review routines, checklists and the areas of your life that need attention.',
@@ -153,7 +160,10 @@
     auth = null,
     voice = null;
   let calendarDay = today(),
-    pendingImport = null, calendarView='agenda', combined=null, combinedBusy=false;
+    pendingImport = null,
+    calendarView = 'agenda',
+    combined = null,
+    combinedBusy = false;
   const hosted =
     location.protocol === 'https:' &&
     !['appassets.androidplatform.net', 'loops.local'].includes(location.hostname);
@@ -188,7 +198,11 @@
     const button = (action, label, glyph, css = '') => act(action, label, glyph, css, key);
     if (i.list === 'inbox') return button('edit', 'Clarify', 'arrow', 'soft');
     if (i.list === 'trash') return button('Restore', 'Restore', 'review');
-    if (i.list === 'done') return button('Reopen', 'Reopen', 'review');
+    if (i.list === 'done')
+      return (
+        button('Reopen', 'Reopen', 'review') +
+        (space(i.space)?.timesheets === true ? button('tally', 'Tally draft', 'waiting') : '')
+      );
     if (['someday', 'reference', 'tickler'].includes(i.list)) return button('Revisit', 'To Inbox', 'inbox');
     if (i.list === 'event') return button('edit', 'Edit', 'edit');
     const start = { ready: 'Start', active: 'Pause', paused: 'Resume' }[i.list];
@@ -200,14 +214,14 @@
   function meta(i) {
     const fields = [spaceTag(i.space)];
     if (i.source) fields.push(esc(i.source));
-    if (i.repeat) fields.push('Repeats '+esc(i.repeat));
+    if (i.reviewVisibility) fields.push('Private · review visibility');
+    if (i.repeat) fields.push('Repeats ' + esc(i.repeat));
     if (i.category) fields.push(esc(i.category));
     if (i.project) fields.push(esc(outcome(i)?.name));
     if (i.list === 'done') fields.push('Finished ' + esc(stamp(i.completed)));
     else {
-      if (i.date)
-        fields.push((i.list === 'waiting' ? 'Check ' : '') + dateLabel(i.date) + ' ' + esc(i.time));
-      if (i.list === 'waiting') fields.push(esc(i.who));
+      if (i.date) fields.push((i.list === 'waiting' ? 'Check ' : '') + dateLabel(i.date) + ' ' + esc(i.time));
+      if (['waiting', 'agenda'].includes(i.list)) fields.push(esc(i.who));
       if (['ready', 'active', 'paused'].includes(i.list))
         fields.push(esc(i.context), i.minutes + ' min', esc(i.energy) + ' energy');
       if (i.list === 'event') fields.push(i.minutes + ' min');
@@ -221,27 +235,95 @@
   }
   const rows = (items, msg = 'Nothing here yet.') => (items.length ? items.map(row).join('') : empty(msg));
   const onCalendar = (i) =>
-    i.date && ['ready', 'active', 'paused', 'event', 'waiting', 'tickler'].includes(i.list);
+    i.date && ['ready', 'active', 'paused', 'event', 'waiting', 'agenda', 'tickler'].includes(i.list);
   const byTime = (a, b) => (a.date + a.time).localeCompare(b.date + b.time);
   function agenda(items) {
     return (
       items
         .map(
           (i) =>
-            `<div class="slot"><time>${i.time || 'Day'}</time><span class="stripe" style="background:${space(i.space)?.color || '#87a79e'}"></span><div class="grow">${i.other?'<strong>'+esc(i.title)+'</strong>':act('detail', esc(i.title), '', 'task-title', i.id)}<small>${i.other?esc(i.other):spaceTag(i.space)} · ${stateNames[i.list]}${i.time ? ' · ' + i.minutes + ' min' : ''}</small></div></div>`,
+            `<div class="slot"><time>${i.time || 'Day'}</time><span class="stripe" style="background:${space(i.space)?.color || '#87a79e'}"></span><div class="grow">${i.other ? '<strong>' + esc(i.title) + '</strong>' : act('detail', esc(i.title), '', 'task-title', i.id)}<small>${i.other ? esc(i.other) : spaceTag(i.space)} · ${stateNames[i.list]}${i.time ? ' · ' + i.minutes + ' min' : ''}</small></div></div>`,
         )
         .join('') || empty('No fixed commitments.', 'calendar')
     );
   }
-  const audioNotes=window.LoopsAudio({act,modal,esc,error,flash,close,get store(){return store;}});
+  const audioNotes = window.LoopsAudio({
+    act,
+    modal,
+    esc,
+    error,
+    flash,
+    close,
+    get store() {
+      return store;
+    },
+  });
   const sources = window.LoopsSources({
-    get current(){ return {store,data}; },act,esc,card,field,pick,modal,close,commit,flash,error
+    get current() {
+      return { store, data };
+    },
+    act,
+    esc,
+    card,
+    field,
+    pick,
+    modal,
+    close,
+    commit,
+    flash,
+    error,
   });
   const workspace = window.LoopsWorkspace({
-    get current() { return { store, data, auth, tenants, scope }; },
-    act, esc, card, field, pick, modal, close, flash, error, edit, detail, commit, destination, destinationId, stamp, today, go, availability: () => availability()
+    get current() {
+      return { store, data, auth, tenants, scope };
+    },
+    act,
+    esc,
+    card,
+    field,
+    pick,
+    modal,
+    close,
+    flash,
+    error,
+    edit,
+    detail,
+    commit,
+    destination,
+    destinationId,
+    stamp,
+    today,
+    go,
+    availability: () => availability(),
   });
-  const availability = () => combined ? {...data, items:[...data.items,...combined.filter(i=>!['waiting','tickler'].includes(i.list)).map(i=>({...i,list:'event'}))]} : data;
+  let prompted = '';
+  function dailyReminder() {
+    if (!store || !data || saving || sheet.open || document.hidden || !data.settings.daily) return;
+    const key = store.tenant + ':' + today();
+    if (prompted === key || new Date().toTimeString().slice(0, 5) < data.settings.daily) return;
+    prompted = key;
+    modal(
+      'daily',
+      'Daily check-in',
+      '<p>Check your calendar, process the Inbox and choose an action that fits.</p><div class="inline">' +
+        act('checkIn', 'Review today', 'today', 'primary', 'today') +
+        act('checkIn', 'Open Inbox', 'inbox', '', 'inbox') +
+        '</div>',
+      '',
+    );
+  }
+  const availability = () =>
+    combined
+      ? {
+          ...data,
+          items: [
+            ...data.items,
+            ...combined
+              .filter((i) => !['waiting', 'tickler'].includes(i.list))
+              .map((i) => ({ ...i, list: 'event' })),
+          ],
+        }
+      : data;
   function dashboard() {
     const all = scoped(),
       next = D.recommend(availability(), scope),
@@ -255,10 +337,12 @@
         (i.date < today() || (['waiting', 'tickler'].includes(i.list) && i.date === today())),
     );
     const inbox = all.filter((i) => i.list === 'inbox');
-    const agendaItems = [...all,...(combined||[])].filter((i) => onCalendar(i) && i.date === today()).sort(byTime);
+    const agendaItems = [...all, ...(combined || [])]
+      .filter((i) => onCalendar(i) && i.date === today())
+      .sort(byTime);
     const isNew = !data.items.length;
     const lastReview = data.review.finished.at(-1);
-    const needsReview = lastReview ? D.shift(lastReview,7)<=today() : data.items.length>=5;
+    const needsReview = lastReview ? D.shift(lastReview, 7) <= today() : data.items.length >= 5;
     const feature = next
       ? `<div class="eyebrow">Suggested next action</div><h2>${esc(next.title)}</h2><p>${meta(next)}</p>
  <details><summary>Why this action?</summary>Your context allows this action. It takes ${next.minutes} of ${gap} available minutes and fits your energy. Priority breaks ties before duration.</details>
@@ -275,11 +359,11 @@
         act('context', gap + ' min available', 'waiting', 'pill'),
       ) +
       `<div class="dashboard"><div class="stack"><section class="feature">${feature}</section>
- ${D.matches(availability(),scope,now).length>1 ? '<section class="card"><details><summary>Other actions that fit</summary>'+rows(D.matches(availability(),scope,now).slice(1,6))+'</details></section>' : ''}
+ ${D.matches(availability(), scope, now).length > 1 ? '<section class="card"><details><summary>Other actions that fit</summary>' + rows(D.matches(availability(), scope, now).slice(1, 6)) + '</details></section>' : ''}
  ${active.length ? card('In progress', rows(active)) : ''}
  ${workspace.teamCard()}
- ${data.sweep!==4 ? card('Gather loose ends','<small>'+(data.sweep||0)+' / 4 passes · Capture first, organise later.</small>'+act('sweep',data.sweep?'Resume sweep':'Start guided sweep','inbox','link bottom-action')) : ''}
- ${needsReview?card('Time for a Weekly Review',link('review','Review my lists')):''}
+ ${data.sweep !== 4 ? card('Gather loose ends', '<small>' + (data.sweep || 0) + ' / 4 passes · Capture first, organise later.</small>' + act('sweep', data.sweep ? 'Resume sweep' : 'Start guided sweep', 'inbox', 'link bottom-action')) : ''}
+ ${needsReview ? card('Time for a Weekly Review', link('review', 'Review my lists')) : ''}
  ${card('Private Inbox', inbox.length ? row(inbox[0]) : empty('Inbox clear.', 'done'), link('inbox', inbox.length + ' to clarify'))}
  ${due.length ? card('Needs a check', rows(due.sort(byTime))) : ''}</div>
  <div class="stack">${card('Today’s agenda', agenda(agendaItems) + act('event', 'Add appointment', 'plus', 'link bottom-action'), link('calendar', 'Calendar'))}
@@ -298,47 +382,95 @@
  )}</div></div>`
     );
   }
-  async function combineCalendars(){
-    if(combined){combined=null;render();return;}
-    if(combinedBusy)return;
-    const id=generation,storeAtStart=store;
-    combinedBusy=true;
-    try{
-      const other=[];
-      for(const t of tenants.filter(t=>t.id!==storeAtStart.tenant)){
-        const snapshot=await auth.list(t.id).load();
-        if(generation!==id)return;
-        for(const i of snapshot.items.filter(onCalendar)){
-          other.push({other:t.name,title:i.title,list:i.list,date:i.date,time:i.time,minutes:i.minutes});
+  async function combineCalendars() {
+    if (combined) {
+      combined = null;
+      render();
+      return;
+    }
+    if (combinedBusy) return;
+    const id = generation,
+      storeAtStart = store;
+    combinedBusy = true;
+    try {
+      const other = [];
+      for (const t of tenants.filter((t) => t.id !== storeAtStart.tenant)) {
+        const snapshot = await auth.list(t.id).load();
+        if (generation !== id) return;
+        for (const i of snapshot.items.filter(onCalendar)) {
+          other.push({
+            other: t.name,
+            title: i.title,
+            list: i.list,
+            date: i.date,
+            time: i.time,
+            minutes: i.minutes,
+          });
         }
       }
-      combined=other;
-      scope='';
+      combined = other;
+      scope = '';
       render();
-    } finally {if(id===generation)combinedBusy=false;}
+    } finally {
+      if (id === generation) combinedBusy = false;
+    }
   }
   function calendar() {
-    const timed = [...scoped().filter(onCalendar),...(combined||[])].sort(byTime);
-    const month=calendarView==='month', week=calendarView==='week';
-    const from=month?calendarDay.slice(0,8)+'01':calendarDay;
-    const until=week?D.shift(from,7):month?D.shift(from,1,true):'';
-    const shown = timed.filter((i) => i.date >= from&&(!until||i.date<until));
+    const timed = [...scoped().filter(onCalendar), ...(combined || [])].sort(byTime);
+    const month = calendarView === 'month',
+      week = calendarView === 'week';
+    const from = month ? calendarDay.slice(0, 8) + '01' : calendarDay;
+    const until = week ? D.shift(from, 7) : month ? D.shift(from, 1, true) : '';
+    const shown = timed.filter((i) => i.date >= from && (!until || i.date < until));
     const days = [...new Set([from, ...shown.map((i) => i.date)])];
-    if(week)for(let n=1;n<7;n++){const date=D.shift(from,n); if(!days.includes(date))days.push(date);}
+    if (week)
+      for (let n = 1; n < 7; n++) {
+        const date = D.shift(from, n);
+        if (!days.includes(date)) days.push(date);
+      }
     days.sort();
-    const cells=month?Array.from({length:31},(_,n)=>D.shift(from,n)).filter(v=>v<until):[];
-    const monthGrid=month?'<div class="month-grid">'+['M','T','W','T','F','S','S'].map(s=>'<small>'+s+'</small>').join('')+
-      '<span></span>'.repeat((new Date(from+'T12:00').getDay()+6)%7)+cells.map(d=>{
-        const count=shown.filter(i=>i.date===d).length;
-        return act('selectDay',Number(d.slice(-2))+(count?'<small>'+count+'</small>':''),'',d===today()?'soft':'',d,dateLabel(d)+' · '+count+' entries');
-      }).join('')+'</div>':'';
+    const cells = month
+      ? Array.from({ length: 31 }, (_, n) => D.shift(from, n)).filter((v) => v < until)
+      : [];
+    const monthGrid = month
+      ? '<div class="month-grid">' +
+        ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((s) => '<small>' + s + '</small>').join('') +
+        '<span></span>'.repeat((new Date(from + 'T12:00').getDay() + 6) % 7) +
+        cells
+          .map((d) => {
+            const count = shown.filter((i) => i.date === d).length;
+            return act(
+              'selectDay',
+              Number(d.slice(-2)) + (count ? '<small>' + count + '</small>' : ''),
+              '',
+              d === today() ? 'soft' : '',
+              d,
+              dateLabel(d) + ' · ' + count + ' entries',
+            );
+          })
+          .join('') +
+        '</div>'
+      : '';
     return (
       title(
         'Calendar',
-        combined ? 'My calendars · private snapshot across '+tenants.length+' lists. Refresh to check for changes.' : 'Local time · Every space contributes to availability.',
+        combined
+          ? 'My calendars · private snapshot across ' +
+              tenants.length +
+              ' lists. Refresh to check for changes.'
+          : 'Local time · Every space contributes to availability.',
         act('event', 'Add appointment', 'plus', 'primary'),
       ) +
-      `<div class="inline datebar">${pick('View','calendarView',[['agenda','Agenda'],['week','Week'],['month','Month']],calendarView)}${tenants.length>1?act('combine',combined?'Current list only':'Combine my calendars','calendar',combined?'soft':''):''}${act('prevDay', 'Previous')}${field('From', 'calendarDate', calendarDay, 'type="date"')}${act('nextDay', 'Next')}${act('now', 'Today')}</div>${monthGrid}
+      `<div class="inline datebar">${pick(
+        'View',
+        'calendarView',
+        [
+          ['agenda', 'Agenda'],
+          ['week', 'Week'],
+          ['month', 'Month'],
+        ],
+        calendarView,
+      )}${tenants.length > 1 ? act('combine', combined ? 'Current list only' : 'Combine my calendars', 'calendar', combined ? 'soft' : '') : ''}${act('prevDay', 'Previous')}${field('From', 'calendarDate', calendarDay, 'type="date"')}${act('nextDay', 'Next')}${act('now', 'Today')}</div>${monthGrid}
  <div class="stack">${days.map((d) => card(esc(dateLabel(d)), agenda(shown.filter((i) => i.date === d)))).join('')}</div>`
     );
   }
@@ -358,11 +490,11 @@
         .map((p) => {
           const connected = data.items.filter((i) => i.project === p.id && i.list !== 'trash');
           const open = connected.filter((i) =>
-            ['ready', 'active', 'paused', 'event', 'waiting', 'tickler'].includes(i.list),
+            ['ready', 'active', 'paused', 'event', 'waiting', 'agenda', 'tickler'].includes(i.list),
           );
           return card(
             esc(p.name),
-            `<small>${spaceTag(p.space)} · ${p.closed ? 'Closed' : open.length ? 'Open' : 'Needs a next step'}</small>${open.map(row).join('')}${checklist(p)}<div class="inline bottom-action">${act('plan','Plan & checklist','review','',p.id)}${p.closed ? '' : act('projectAction', 'Add next action', 'plus', 'link', p.id)}${act('toggleProject', p.closed ? 'Reopen project' : 'Close project', '', '', p.id)}</div>`,
+            `<small>${spaceTag(p.space)} · ${p.closed ? 'Closed' : open.length ? 'Open' : 'Needs a next step'}</small>${open.map(row).join('')}${checklist(p)}<div class="inline bottom-action">${act('plan', 'Plan & checklist', 'review', '', p.id)}${p.closed ? '' : act('projectAction', 'Add next action', 'plus', 'link', p.id)}${act('toggleProject', p.closed ? 'Reopen project' : 'Close project', '', '', p.id)}</div>`,
           );
         })
         .join('') || empty('Add your first multi-step outcome.', 'projects')) +
@@ -370,32 +502,85 @@
     );
   }
   const sweepSteps = [
-    ['Physical surroundings','Check your desk, bag, home and things waiting to be repaired or returned.'],
-    ['Digital inboxes','Review mailboxes, meeting notes, chats, calendars, ticket queues and older lists.'],
-    ['Promises and ideas','Who is waiting for you? Consider family, money, travel, health and work.'],
-    ['Collection points','Which other places need checking? Record a follow-up for each one you will keep.']
+    ['Physical surroundings', 'Check your desk, bag, home and things waiting to be repaired or returned.'],
+    ['Digital inboxes', 'Review mailboxes, meeting notes, chats, calendars, ticket queues and older lists.'],
+    ['Promises and ideas', 'Who is waiting for you? Consider family, money, travel, health and work.'],
+    ['Collection points', 'Which other places need checking? Record a follow-up for each one you will keep.'],
   ];
-  function sweep(){
-    const n=(data.sweep||0)%4, [heading,prompt]=sweepSteps[n];
-    modal('sweep',heading,'<small>Pass '+(n+1)+' of 4 · Private Inbox</small><p>'+prompt+'</p><label>One thought per line<textarea name="thoughts" maxlength="6000" autofocus></textarea></label>'+destination(scope)+
-      '<small>Leave empty to skip. Use up to 300 characters per thought.</small>',n===3?'Finish sweep':'Save and continue',String(n));
+  function sweep() {
+    const n = (data.sweep || 0) % 4,
+      [heading, prompt] = sweepSteps[n];
+    modal(
+      'sweep',
+      heading,
+      '<small>Pass ' +
+        (n + 1) +
+        ' of 4 · Private Inbox</small><p>' +
+        prompt +
+        '</p><label>One thought per line<textarea name="thoughts" maxlength="6000" autofocus></textarea></label>' +
+        destination(scope) +
+        '<small>Leave empty to skip. Use up to 300 characters per thought.</small>',
+      n === 3 ? 'Finish sweep' : 'Save and continue',
+      String(n),
+    );
   }
-  const longField=(label,key,value)=>'<label>'+esc(label)+'<textarea name="'+key+'" maxlength="3000">'+esc(value||'')+'</textarea></label>';
-  function projectPlan(p){
-    const labels=['Why does this matter? What constraints apply?','What would success look like?','Brainstorm without sorting','Milestones, order and people','Checklist · one line per step'];
-    modal('plan','Project plan','<h3>'+esc(p.name)+'</h3>'+D.planFields.map((key,i)=>longField(labels[i],key,p[key])).join('')+
-      field('Next physical action · optional','next','','maxlength="300"'),'Save plan',p.id);
+  const longField = (label, key, value) =>
+    '<label>' +
+    esc(label) +
+    '<textarea name="' +
+    key +
+    '" maxlength="3000">' +
+    esc(value || '') +
+    '</textarea></label>';
+  function projectPlan(p) {
+    const labels = [
+      'Why does this matter? What constraints apply?',
+      'What would success look like?',
+      'Brainstorm without sorting',
+      'Milestones, order and people',
+      'Checklist · one line per step',
+    ];
+    modal(
+      'plan',
+      'Project plan',
+      '<h3>' +
+        esc(p.name) +
+        '</h3>' +
+        D.planFields.map((key, i) => longField(labels[i], key, p[key])).join('') +
+        field('Next physical action · optional', 'next', '', 'maxlength="300"'),
+      'Save plan',
+      p.id,
+    );
   }
-  function checklist(p){
-    if(!p.checklist)return '';
-    return '<div class="plan-checks">'+p.checklist.split('\n').map((line,n)=>line.trim()?'<label class="check"><input type="checkbox" data-project="'+p.id+'" data-step="'+n+'" '+(line.startsWith('[x] ')?'checked':'')+'>'+esc(line.replace(/^\[x\] /,''))+'</label>':'').join('')+'</div>';
+  function checklist(p) {
+    if (!p.checklist) return '';
+    return (
+      '<div class="plan-checks">' +
+      p.checklist
+        .split('\n')
+        .map((line, n) =>
+          line.trim()
+            ? '<label class="check"><input type="checkbox" data-project="' +
+              p.id +
+              '" data-step="' +
+              n +
+              '" ' +
+              (line.startsWith('[x] ') ? 'checked' : '') +
+              '>' +
+              esc(line.replace(/^\[x\] /, '')) +
+              '</label>'
+            : '',
+        )
+        .join('') +
+      '</div>'
+    );
   }
   function review() {
     const n = data.review.step,
       [heading, text, k] = steps[n];
     return (
       title('Weekly Review', 'All spaces · Your progress is saved at each step.') +
-      `<div class="inline datebar">${act('horizons','Review horizons')}${act('sweep','Guided sweep')}</div><section class="card narrow"><div class="between"><b>${n < 3 ? 'Get clear' : n < 9 ? 'Get current' : 'Get creative'}</b><small>Step ${n + 1} of 11</small></div><progress value="${n}" max="11"></progress><h2>${heading}</h2><p>${text}</p><div class="inline bottom-action">${nav(k, 'Open ' + labels[k])}${act('capture', 'Capture', 'plus')}</div>
+      `<div class="inline datebar">${nav('agenda', 'Agendas')}${act('horizons', 'Review horizons')}${act('sweep', 'Guided sweep')}</div><section class="card narrow"><div class="between"><b>${n < 3 ? 'Get clear' : n < 9 ? 'Get current' : 'Get creative'}</b><small>Step ${n + 1} of 11</small></div><progress value="${n}" max="11"></progress><h2>${heading}</h2><p>${text}</p><div class="inline bottom-action">${nav(k, 'Open ' + labels[k])}${act('capture', 'Capture', 'plus')}</div>
  <div class="inline bottom-action">${n ? act('previous', 'Previous') : ''}${act('advance', n === 10 ? 'Finish review' : 'Checked · Next', 'tick', 'primary')}</div></section>
  <p class="hint">${data.review.finished.length ? 'Last completed ' + dateLabel(data.review.finished.at(-1)) : 'No completed reviews yet.'}</p>`
     );
@@ -412,7 +597,26 @@
       page === 'actions'
         ? act('short', filter ? 'Show all' : 'Two minutes or less', 'waiting', filter ? 'primary' : '')
         : '';
-    if (page === 'inbox') extra = '<div class="inline">'+act('sweep','Guided sweep')+act('capture', 'Add a thought', 'plus', 'primary')+'</div>';
+    if (page === 'inbox')
+      extra =
+        '<div class="inline">' +
+        act('sweep', 'Guided sweep') +
+        act('capture', 'Add a thought', 'plus', 'primary') +
+        '</div>';
+    if (page === 'agenda') {
+      const people = [...new Set(list.map((i) => i.who))].sort();
+      return (
+        title(
+          'Agendas',
+          'Private talking points by person or meeting.',
+          act('agenda', 'Add topic', 'plus', 'primary'),
+        ) +
+        '<div class="stack">' +
+        (people.map((name) => card(esc(name), rows(list.filter((i) => i.who === name)))).join('') ||
+          empty('Add a topic for your next conversation.')) +
+        '</div>'
+      );
+    }
     if (page === 'search')
       return (
         title('Search', 'Titles, original notes, projects and people in this view.') +
@@ -424,10 +628,7 @@
     return (
       title(
         labels[page],
-        list.length +
-          ' ' +
-          (list.length === 1 ? 'item' : 'items') +
-          (scope ? ' · ' + space(scope).name : ''),
+        list.length + ' ' + (list.length === 1 ? 'item' : 'items') + (scope ? ' · ' + space(scope).name : ''),
         extra,
       ) +
       '<section class="card">' +
@@ -446,7 +647,9 @@
       scoped().filter(
         (i) =>
           i.list !== 'trash' &&
-          [i.title, i.input, i.who, i.category, outcome(i)?.name,...i.history.map(h=>h.action)].some((s) => s?.toLowerCase().includes(needle)),
+          [i.title, i.input, i.who, i.category, outcome(i)?.name, ...i.history.map((h) => h.action)].some(
+            (s) => s?.toLowerCase().includes(needle),
+          ),
       ),
       'No matching items.',
     );
@@ -466,9 +669,20 @@
           '</div>',
       ) +
       '</div><div class="stack">' +
-      orgPanel() + workspace.teamCard() +
-      (hosted ? card('Assistant access','<p>Review short-lived MCP authorisations for this list.</p>'+act('mcpSessions','Connected assistants','lock')):'') +
-      card('AI assistance', '<p>Choose a model for this list. Preview each request before sending anything.</p>' + act('ws-ai', 'AI settings', 'settings')) +
+      orgPanel() +
+      workspace.teamCard() +
+      (hosted
+        ? card(
+            'Assistant access',
+            '<p>Review short-lived MCP authorisations for this list.</p>' +
+              act('mcpSessions', 'Connected assistants', 'lock'),
+          )
+        : '') +
+      card(
+        'AI assistance',
+        '<p>Choose a model for this list. Preview each request before sending anything.</p>' +
+          act('ws-ai', 'AI settings', 'settings'),
+      ) +
       card(
         'Backup and restore',
         `<p>Export a plaintext JSON file before clearing app data. Restoring replaces the current list after confirmation.</p><div class="inline bottom-action">${act('export', 'Export backup', 'export')}<label class="upload">Choose backup<input type="file" name="restore" accept=".json,application/json"></label></div>`,
@@ -478,7 +692,8 @@
   }
   function connections() {
     return (
-      title('Connections', 'Review sources privately before adding anything to this list.') + sources.overview() +
+      title('Connections', 'Review sources privately before adding anything to this list.') +
+      sources.overview() +
       '<div class="dashboard">' +
       card(
         'Email',
@@ -553,6 +768,11 @@
             : ''),
         page === k ? 'selected' : '',
       );
+    const showBoard =
+      !scope &&
+      !filter &&
+      store.tenant !== 'personal' &&
+      ['today', 'inbox', 'actions', 'waiting', 'done'].includes(page);
     main.innerHTML = `<aside><div class="brand">${icon('logo')}Closing the Loops</div>
  <nav aria-label="Main">${primary.map(linkButton).join('')}${linkButton('lists')}</nav>
  <div class="eyebrow">Spaces</div>${data.spaces.map((s) => act('scope', dot(s) + esc(s.name), '', s.id === scope ? 'selected' : '', s.id)).join('')}
@@ -562,8 +782,9 @@
    store.tenant,
  )}</select>${act('page', 'Manage', '', 'link', 'settings')}${act('logout', 'Sign out', 'lock', 'link')}</div><header><select name="scope" aria-label="View work in" ${page === 'review' ? 'disabled' : ''}>${opts([['', 'All my work'], ...data.spaces.map((s) => [s.id, s.name])], scope)}</select>
  <div class="inline">${act('page', '', 'search', 'icon', 'search', 'Search')}${act('capture', 'Capture', 'plus', 'primary')}${act('page', '', 'settings', 'icon', 'settings', 'Settings')}</div></header>
- <section class="content">${view()}</section></main>
+ <section class="content">${view()}${showBoard ? '<div data-commitments="' + page + '" aria-live="polite"></div>' : ''}</section></main>
  <nav class="bottom" aria-label="Mobile">${['today', 'inbox', 'actions', 'calendar', 'lists'].map(linkButton).join('')}</nav>`;
+    if (showBoard) workspace.commitments();
     document.title = labels[page] + ' · Closing the Loops';
     if (page === 'search') $('input[name=search]').focus();
   }
@@ -577,7 +798,7 @@
     document.documentElement.scrollTop = 0;
   }
   function close() {
-    if(sheet.querySelector('[data-mode=consent]'))pendingConsent=null;
+    if (sheet.querySelector('[data-mode=consent]')) pendingConsent = null;
     if (voice) {
       voice.abort();
       voice = null;
@@ -607,16 +828,33 @@
       '</fieldset>'
     );
   }
-  function capture(text = '') {
+  function visibilityFields(s) {
+    const choices = [
+      ['private', 'Keep private'],
+      ['review', 'Prompt for a visibility review'],
+    ];
+    return (
+      (store.tenant === 'personal'
+        ? ''
+        : pick('Manual captures', 'manual', choices, s?.manual) +
+          pick('Imported captures', 'imported', choices, s?.imported) +
+          '<small>Both start private. A review offers a separate title and recipient preview before anything is published.</small>') +
+      '<label class="check"><input type="checkbox" name="timesheets" ' +
+      (s?.timesheets ? 'checked' : '') +
+      '> Offer Tally drafts on completion</label>'
+    );
+  }
+  function capture(text = '', source = '') {
     modal(
       'capture',
       'Quick capture',
       `<label>What’s on your mind?<textarea autofocus name="title" required maxlength="300" placeholder="A thought, task or question…">${esc(text)}</textarea></label>
- ${window.SpeechRecognition || window.webkitSpeechRecognition ? '<div class="inline">'+act('dictate', 'Dictate', 'mic', 'link')+act('command','Voice command','mic','link')+'</div>' : ''}
+ ${window.SpeechRecognition || window.webkitSpeechRecognition ? '<div class="inline">' + act('dictate', 'Dictate', 'mic', 'link') + act('command', 'Voice command', 'mic', 'link') + '</div>' : ''}
  ${destination(scope)}
- ${store.tenant !== 'personal' ? act('ws-request','Capture for a teammate','teams','link') : ''}
+ ${store.tenant !== 'personal' ? act('ws-request', 'Capture for a teammate', 'teams', 'link') : ''}
  <small>${icon('lock')}Only you · You can clarify this later.</small>`,
       'Save to Inbox',
+      source,
     );
   }
   function detail(i) {
@@ -634,8 +872,10 @@
       `<h3>${esc(i.title)}</h3><small>${meta(i)}</small><div class="inline bottom-action">${controls(i)}
  ${!['done', 'inbox', 'trash', 'event'].includes(i.list) ? act('edit', 'Edit', 'edit', '', i.id) : ''}</div>
  ${i.input !== i.title ? '<p>Original capture</p><blockquote>' + esc(i.input) + '</blockquote>' : ''}
+ ${i.reviewVisibility ? '<p>Only you can see this task. Review whether to share a separate update.</p>' + act('keepPrivate', 'Keep private', 'lock', 'soft', i.id) : ''}
  ${workspace.options(i)}
- ${act('memo','Private voice note','mic','link',i.id)}
+ ${i.list === 'done' && space(i.space)?.timesheets === true ? act('tally', 'Prepare Tally draft', 'waiting', 'link', i.id) : ''}
+ ${act('memo', 'Private voice note', 'mic', 'link', i.id)}
  <details><summary>History · ${i.history.length}</summary>${history}</details>
  ${i.list !== 'trash' ? act('discard', 'Move to Trash', 'trash', 'danger link bottom-action', i.id) : ''}`,
       '',
@@ -648,26 +888,38 @@
       ['ready', 'Next Actions'],
       ['done', 'Done · including two-minute actions'],
       ['waiting', 'Waiting For'],
+      ['agenda', 'Discuss with someone'],
       ['tickler', 'Tickler · reconsider on a date'],
       ['someday', 'Someday / Maybe'],
       ['reference', 'Reference'],
     ];
     if (['active', 'paused'].includes(i.list)) options.unshift([i.list, stateNames[i.list]]);
-    const form = `${inbox ? '<blockquote>' + esc(i.input) + '</blockquote>' + act('ws-clarify','Suggest a next action','','link',i.id) + '<p>Is there an action? If you can finish in two minutes, do it now and choose Done.</p>' : ''}
+    const form = `${inbox ? '<blockquote>' + esc(i.input) + '</blockquote>' + act('ws-clarify', 'Suggest a next action', '', 'link', i.id) + '<p>Is there an action? If you can finish in two minutes, do it now and choose Done.</p>' : ''}
  ${event ? '<input type="hidden" name="list" value="event">' : pick('Decision', 'list', options, i.list)}
  ${field(event ? 'Appointment' : 'Next action or title', 'title', i.title, 'required autofocus maxlength="300"')}
  ${destination(p?.space || i.space || (i.id ? '' : scope))}
- <div data-for="ready done waiting active paused event">
+ <div data-for="ready done waiting agenda active paused event">
  ${field('Project outcome · optional', 'outcome', p?.name || outcome(i)?.name, 'maxlength="160" list="outcomes"')}
  <datalist id="outcomes">${data.projects
    .filter((x) => !x.closed)
    .map((x) => '<option value="' + esc(x.name) + '"></option>')
    .join('')}</datalist></div>
- ${field('Category · optional','category',i.category,'maxlength="60" list="categories"')}
- <datalist id="categories">${[...new Set(data.items.map(i=>i.category).filter(Boolean))].map(c=>'<option value="'+esc(c)+'"></option>').join('')}</datalist>
- <div data-for="ready active paused">${pick('Repeat after completion','repeat',[['','Never'],['daily','Daily'],['weekdays','Weekdays'],['weekly','Weekly'],['monthly','Monthly']],i.repeat)}</div>
- <div data-for="waiting">${field('Waiting for whom?', 'who', i.who, 'maxlength="120"')}</div>
- <div class="fields" data-for="ready waiting tickler active paused event">${field(event ? 'Date' : 'Date or follow-up', 'date', i.date || (event ? calendarDay : ''), 'type="date"')}
+ ${field('Category · optional', 'category', i.category, 'maxlength="60" list="categories"')}
+ <datalist id="categories">${[...new Set(data.items.map((i) => i.category).filter(Boolean))].map((c) => '<option value="' + esc(c) + '"></option>').join('')}</datalist>
+ <div data-for="ready active paused">${pick(
+   'Repeat after completion',
+   'repeat',
+   [
+     ['', 'Never'],
+     ['daily', 'Daily'],
+     ['weekdays', 'Weekdays'],
+     ['weekly', 'Weekly'],
+     ['monthly', 'Monthly'],
+   ],
+   i.repeat,
+ )}</div>
+ <div data-for="waiting agenda">${field('Person or meeting', 'who', i.who, 'maxlength="120"')}</div>
+ <div class="fields" data-for="ready waiting agenda tickler active paused event">${field(event ? 'Date' : 'Date or follow-up', 'date', i.date || (event ? calendarDay : ''), 'type="date"')}
  <div data-for="ready active paused event">${field('Start time', 'time', i.time, 'type="time"')}</div></div>
  <div class="fields" data-for="ready active paused event">${field('Minutes', 'minutes', i.minutes || (event ? 30 : 15), 'type="number" min="1" max="1440" required')}
  <div data-for="ready active paused">${pick('Context', 'context', D.contexts, i.context)}</div></div>
@@ -684,7 +936,13 @@
  ${inbox ? act('discard', 'Discard', 'trash', 'link danger', i.id) : ''}`;
     modal(
       mode,
-      event ? 'Appointment' : inbox ? 'Clarify this thought' : 'Next action',
+      event
+        ? 'Appointment'
+        : inbox
+          ? 'Clarify this thought'
+          : i.list === 'agenda'
+            ? 'Agenda topic'
+            : 'Next action',
       form,
       inbox ? 'Save decision' : 'Save',
       i.id,
@@ -705,7 +963,7 @@
         group.hidden = !group.dataset.for.split(' ').includes(list);
         for (const el of group.querySelectorAll('input,select')) el.disabled = group.hidden;
       }
-      f.elements.who.required = list === 'waiting';
+      f.elements.who.required = ['waiting', 'agenda'].includes(list);
       f.elements.date.required = ['event', 'tickler'].includes(list);
       f.elements.time.required = list === 'event';
     }
@@ -721,12 +979,9 @@
         pick('Energy available', 'energy', D.energy, s.energy) +
         '</div>' +
         field('Minutes available now', 'minutes', s.minutes, 'type="number" min="1" max="1440" required') +
-        field(
-          'Minutes before appointments',
-          'buffer',
-          s.buffer,
-          'type="number" min="0" max="120" required',
-        ) +
+        field('Minutes before appointments', 'buffer', s.buffer, 'type="number" min="0" max="120" required') +
+        field('Daily check-in · while the app is open', 'daily', s.daily || '', 'type="time"') +
+        '<small>Leave blank to turn off the daily prompt. No task details appear outside the app.</small>' +
         '<small>All scheduled commitments count, even when the current space hides them.</small>',
       'Save preferences',
     );
@@ -741,6 +996,16 @@
     try {
       const copy = structuredClone(data);
       const next = mutator(copy) || copy;
+      if (store.tenant !== 'personal' && next === copy) {
+        const prior = new Set(data.items.map((i) => i.id));
+        for (const i of next.items) {
+          if (!prior.has(i.id)) {
+            const target = next.spaces.find((s) => s.id === i.space);
+            if (target?.[i.external || i.source ? 'imported' : 'manual'] === 'review')
+              i.reviewVisibility = true;
+          }
+        }
+      }
       next.revision = data.revision + 1;
       D.validate(next);
       await active.save(next);
@@ -765,33 +1030,61 @@
     const v = Object.fromEntries(new FormData(f)),
       k = f.dataset.id,
       mode = f.dataset.mode;
-    if(mode==='consent')return authorise('allow',v.consentSpace);
-    if (mode==='command') return commit(d=>{D.change(d,k,f.querySelector('[type=submit]').dataset.command);},'Action confirmed.');
-    if (mode.startsWith('source-')) return sources.submit(mode.slice(7),v,f);
+    if (mode === 'consent') return authorise('allow', v.consentSpace);
+    if (mode === 'tally') {
+      const draft = D.tally(data, item(k), v);
+      return modal(
+        'draft',
+        'Review non-billable Tally draft',
+        '<p>Send only after checking the Tally workspace and details. This draft has not been submitted.</p><label>Tool and arguments<textarea name="draft" rows="10" readonly>' +
+          esc(JSON.stringify(draft, null, 2)) +
+          '</textarea></label>' +
+          act('copyDraft', 'Copy draft', '', 'soft'),
+        '',
+      );
+    }
+    if (mode === 'command')
+      return commit((d) => {
+        D.change(d, k, f.querySelector('[type=submit]').dataset.command);
+      }, 'Action confirmed.');
+    if (mode.startsWith('source-')) return sources.submit(mode.slice(7), v, f);
     if (mode.startsWith('ws-')) return workspace.submit(mode, v, k, f);
     switch (mode) {
       case 'sweep': {
-        const count=Number(k), current=store;
-        return commit(d=>{
-          const lines=v.thoughts.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-          if(lines.length){const space=destinationId(d,v); for(const text of lines.reverse())D.capture(d,text,space);}
-          d.sweep=count+1;
-        },count===3?'Sweep complete. Review your Inbox.':'Pass saved.',count===3?'inbox':'').then(()=>{
-          if(count<3&&current===store&&data.sweep===count+1&&!sheet.open)sweep();
+        const count = Number(k),
+          current = store;
+        return commit(
+          (d) => {
+            const lines = v.thoughts
+              .split(/\r?\n/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+            if (lines.length) {
+              const space = destinationId(d, v);
+              for (const text of lines.reverse()) D.capture(d, text, space);
+            }
+            d.sweep = count + 1;
+          },
+          count === 3 ? 'Sweep complete. Review your Inbox.' : 'Pass saved.',
+          count === 3 ? 'inbox' : '',
+        ).then(() => {
+          if (count < 3 && current === store && data.sweep === count + 1 && !sheet.open) sweep();
         });
       }
       case 'horizons':
-        return commit(d=>{d.horizons=D.horizons.map((_,n)=>v['h'+n].trim());},'Horizons saved.');
+        return commit((d) => {
+          d.horizons = D.horizons.map((_, n) => v['h' + n].trim());
+        }, 'Horizons saved.');
       case 'plan':
-        return commit(d=>{
-          const p=d.projects.find(p=>p.id===k);
-          for(const key of D.planFields)p[key]=v[key].trim();
-          if(v.next.trim()){
-            if(p.closed)throw Error('Reopen the project to add a next action.');
-            const i=D.capture(d,v.next,p.space);
-            D.decide(d,i.id,{list:'ready',title:i.title,space:p.space,outcome:p.name});
+        return commit((d) => {
+          const p = d.projects.find((p) => p.id === k);
+          for (const key of D.planFields) p[key] = v[key].trim();
+          if (v.next.trim()) {
+            if (p.closed) throw Error('Reopen the project to add a next action.');
+            const i = D.capture(d, v.next, p.space);
+            D.decide(d, i.id, { list: 'ready', title: i.title, space: p.space, outcome: p.name });
           }
-        },'Project plan saved.');
+        }, 'Project plan saved.');
       case 'create':
       case 'invite':
       case 'join':
@@ -799,14 +1092,19 @@
       case 'capture':
         return commit(
           (d) => {
-            D.capture(d, v.title, destinationId(d, v));
+            const note = D.capture(d, v.title, destinationId(d, v));
+            if (k === 'Email') note.source = k;
           },
           'Saved to your private Inbox.',
           'inbox',
         );
       case 'space':
         return commit((d) => {
-          D.space(d, v.spaceName, v.color, k || undefined);
+          const id = D.space(d, v.spaceName, v.color, k || undefined);
+          Object.assign(
+            d.spaces.find((s) => s.id === id),
+            { manual: v.manual || 'private', imported: v.imported || 'private', timesheets: !!v.timesheets },
+          );
         }, 'Space saved.');
       case 'project':
         return commit((d) => {
@@ -824,7 +1122,7 @@
             v.space = destinationId(d, v);
             const key = k || D.capture(d, v.title, v.space).id;
             const changed = D.decide(d, key, v);
-            const conflicts = D.overlaps({...d,items:[...d.items,...(combined||[])]}, changed);
+            const conflicts = D.overlaps({ ...d, items: [...d.items, ...(combined || [])] }, changed);
             if (conflicts.length)
               throw Error('Time overlaps with ' + conflicts[0].title + '. Choose another time.');
           },
@@ -877,8 +1175,8 @@
     scope = query = filter = '';
     calendarDay = today();
     combined = null;
-    calendarView='agenda';
-    combinedBusy=false;
+    calendarView = 'agenda';
+    combinedBusy = false;
     clearTimeout(timer);
     notice.textContent = '';
     if (sheet.open) close();
@@ -889,7 +1187,8 @@
     main.replaceChildren();
   }
   function signOut(hint = '') {
-    pendingConsent=null;
+    pendingConsent = null;
+    prompted = '';
     generation++;
     auth?.stop();
     auth = null;
@@ -923,7 +1222,7 @@
      ${creating ? field('Confirm password', 'confirm', '', 'required type="password" autocomplete="new-password"') : ''}
      <button type="submit" class="primary">${title}${icon('arrow')}</button>
      <div class="login-links">${mode === 'email' ? act('authMode', 'Create account', '', 'link', 'signup') + act('authMode', 'Reset password', '', 'link', 'reset') + act('authMode', 'Resend verification', '', 'link', 'verify') : act('authMode', 'Back to sign in', '', 'link', 'email')}</div>
-     ${!LoopsAuth.native&&['signup','email'].includes(mode)?'<div id="social" class="inline">'+act('providers','Google or Microsoft sign-in','','link')+'</div>':''}
+     ${!LoopsAuth.native && ['signup', 'email'].includes(mode) ? '<div id="social" class="inline">' + act('providers', 'Google or Microsoft sign-in', '', 'link') + '</div>' : ''}
      <small>${icon('lock')}${LoopsAuth.local ? 'Local server · Firebase test accounts' : 'Your email must be verified to open your lists.'}</small>
     </form></main>`;
   }
@@ -935,8 +1234,7 @@
     try {
       const current = await auth.memberships();
       if (instance !== generation) return;
-      if (!current.tenants.some((t) => t.id === id))
-        throw Error('This organisation is no longer available.');
+      if (!current.tenants.some((t) => t.id === id)) throw Error('This organisation is no longer available.');
       const next = auth.list(id);
       const loaded = await next.load();
       if (instance !== generation) return;
@@ -945,7 +1243,10 @@
       data = loaded;
       main.className = '';
       go(where);
-      if(pendingConsent){await consentPanel();return;}
+      if (pendingConsent) {
+        await consentPanel();
+        return;
+      }
       if (queuedText) {
         capture(queuedText);
         queuedText = '';
@@ -968,7 +1269,9 @@
     form.querySelectorAll('button').forEach((b) => (b.disabled = true));
     try {
       if (method === 'signup' && v.password !== v.confirm) throw Error('The passwords do not match.');
-      const user = provider ? await LoopsAuth.social(provider) : await LoopsAuth.login(method, v.email.trim(), v.password);
+      const user = provider
+        ? await LoopsAuth.social(provider)
+        : await LoopsAuth.login(method, v.email.trim(), v.password);
       if (instance !== generation) return;
       if (user.message) return showLogin('email', user.message);
       lastActive = Date.now();
@@ -984,50 +1287,106 @@
       if (instance === generation) saving = false;
     }
   }
-  let pendingConsent=null;
-  if(hosted&&location.hash.startsWith('#authorize=')){
-    const encoded=location.hash.slice(11);
-    history.replaceState(null,'',location.pathname);
-    try{
-      if(encoded.length<8192){
-        const raw=atob(encoded.replaceAll('-','+').replaceAll('_','/'));
-        pendingConsent=JSON.parse(new TextDecoder().decode(Uint8Array.from(raw,x=>x.charCodeAt(0))));
+  let pendingConsent = null;
+  if (hosted && location.hash.startsWith('#authorize=')) {
+    const encoded = location.hash.slice(11);
+    history.replaceState(null, '', location.pathname);
+    try {
+      if (encoded.length < 8192) {
+        const raw = atob(encoded.replaceAll('-', '+').replaceAll('_', '/'));
+        pendingConsent = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (x) => x.charCodeAt(0))));
       }
-    }catch{pendingConsent=null;}
-  }
-  async function consentPanel(){
-    const current=store;
-    const out=await current.consent(pendingConsent?{action:'preview',request:pendingConsent}:undefined);
-    if(current!==store)return;
-    if(!pendingConsent){
-      const rows=out.permissions.map(p=>'<section class="provider"><strong>'+esc(p.client)+'</strong><small>'+esc(p.space==='unfiled'?'Unfiled':space(p.space)?.name||'Space unavailable')+' · '+esc(p.scope)+' · until '+stamp(p.until*1000)+'</small>'+act('revokeMcp','Revoke access','','danger link',p.id)+'</section>').join('');
-      return modal('sessions','Connected assistants','<p>Use this address with a registered MCP client.</p><code>'+esc(out.endpoint)+'</code>'+(rows||'<p>No active authorisations in this list.</p>'),'');
+    } catch {
+      pendingConsent = null;
     }
-    const name=tenants.find(t=>t.id===current.tenant).name;
-    const write=out.scope==='tasks.read tasks.write';
-    modal('consent','Connect an assistant?',
-      '<p><strong>'+esc(out.client)+'</strong> requests '+(write?'permission to read, capture, clarify and update progress':'read-only access')+' in one private space for up to 15 minutes.</p>'+
-      '<p>This includes task titles, dates, projects and progress. The client may retain information it reads. You can revoke access in Settings.</p>'+
-      pick('List','consentTenant',tenants.map(t=>[t.id,t.name]),current.tenant)+
-      pick('Space in '+esc(name),'consentSpace',[['','Choose a space'],['unfiled','Unfiled only'],...data.spaces.map(s=>[s.id,s.name])],'')+
-      '<small>Return address · '+esc(out.redirect)+'</small><div class="inline">'+act('denyMcp','Deny access','','danger link')+'</div>',
-      write?'Allow reading and changes':'Allow read only');
-    $('#editor [name=consentSpace]').required=true;
   }
-  async function authorise(action,spaceID=''){
-    if(saving||!pendingConsent)return;
-    const current=store,request=pendingConsent;
-    saving=true;
-    try{
-      const out=await current.consent({action,space:spaceID,request});
-      if(current!==store||request!==pendingConsent)return;
-      const url=new URL(out.redirect);
-      const expected=new URL(request.Redirect);
-      if(url.origin!==expected.origin||url.pathname!==expected.pathname||url.searchParams.get('state')!==request.State)throw Error('Unexpected authorisation response.');
-      pendingConsent=null;
+  async function consentPanel() {
+    const current = store;
+    const out = await current.consent(
+      pendingConsent ? { action: 'preview', request: pendingConsent } : undefined,
+    );
+    if (current !== store) return;
+    if (!pendingConsent) {
+      const rows = out.permissions
+        .map(
+          (p) =>
+            '<section class="provider"><strong>' +
+            esc(p.client) +
+            '</strong><small>' +
+            esc(p.space === 'unfiled' ? 'Unfiled' : space(p.space)?.name || 'Space unavailable') +
+            ' · ' +
+            esc(p.scope) +
+            ' · until ' +
+            stamp(p.until * 1000) +
+            '</small>' +
+            act('revokeMcp', 'Revoke access', '', 'danger link', p.id) +
+            '</section>',
+        )
+        .join('');
+      return modal(
+        'sessions',
+        'Connected assistants',
+        '<p>Use this address with a registered MCP client.</p><code>' +
+          esc(out.endpoint) +
+          '</code>' +
+          (rows || '<p>No active authorisations in this list.</p>'),
+        '',
+      );
+    }
+    const name = tenants.find((t) => t.id === current.tenant).name;
+    const write = out.scope === 'tasks.read tasks.write';
+    modal(
+      'consent',
+      'Connect an assistant?',
+      '<p><strong>' +
+        esc(out.client) +
+        '</strong> requests ' +
+        (write ? 'permission to read, capture, clarify and update progress' : 'read-only access') +
+        ' in one private space for up to 15 minutes.</p>' +
+        '<p>This includes task titles, dates, projects and progress. The client may retain information it reads. You can revoke access in Settings.</p>' +
+        pick(
+          'List',
+          'consentTenant',
+          tenants.map((t) => [t.id, t.name]),
+          current.tenant,
+        ) +
+        pick(
+          'Space in ' + esc(name),
+          'consentSpace',
+          [['', 'Choose a space'], ['unfiled', 'Unfiled only'], ...data.spaces.map((s) => [s.id, s.name])],
+          '',
+        ) +
+        '<small>Return address · ' +
+        esc(out.redirect) +
+        '</small><div class="inline">' +
+        act('denyMcp', 'Deny access', '', 'danger link') +
+        '</div>',
+      write ? 'Allow reading and changes' : 'Allow read only',
+    );
+    $('#editor [name=consentSpace]').required = true;
+  }
+  async function authorise(action, spaceID = '') {
+    if (saving || !pendingConsent) return;
+    const current = store,
+      request = pendingConsent;
+    saving = true;
+    try {
+      const out = await current.consent({ action, space: spaceID, request });
+      if (current !== store || request !== pendingConsent) return;
+      const url = new URL(out.redirect);
+      const expected = new URL(request.Redirect);
+      if (
+        url.origin !== expected.origin ||
+        url.pathname !== expected.pathname ||
+        url.searchParams.get('state') !== request.State
+      )
+        throw Error('Unexpected authorisation response.');
+      pendingConsent = null;
       close();
       location.replace(url.href);
-    }finally{if(current===store)saving=false;}
+    } finally {
+      if (current === store) saving = false;
+    }
   }
   function orgPanel() {
     const t = tenants.find((t) => t.id === store.tenant);
@@ -1092,12 +1451,17 @@
     const current = store;
     try {
       const currentUser = await auth.memberships();
-      if(current===store && combined && tenants.some(t=>!currentUser.tenants.some(a=>a.id===t.id))){
-        combined=null;
-        if(sheet.open)close();
-        tenants=currentUser.tenants;
+      if (
+        current === store &&
+        combined &&
+        tenants.some((t) => !currentUser.tenants.some((a) => a.id === t.id))
+      ) {
+        combined = null;
+        if (sheet.open) close();
+        tenants = currentUser.tenants;
         render();
       }
+      if (current === store && current.tenant !== 'personal' && !sheet.open) workspace.commitments();
       if (current === store && !currentUser.tenants.some((t) => t.id === current.tenant))
         signOut('Your access changed. Sign in again.');
     } catch {
@@ -1113,29 +1477,48 @@
     }
     modalVoiceConsent();
   }
-  function modalVoiceConsent(commandMode=false) {
+  function modalVoiceConsent(commandMode = false) {
     if (!confirm('Your browser may send speech to its recognition provider. Start dictation?')) return;
     const field = $('textarea[name=title]');
     const recorder = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
     recorder.lang = navigator.language;
     voice = recorder;
     recorder.onresult = (e) => {
-      if(voice!==recorder||!field.isConnected||!data)return;
-      const text=e.results[0][0].transcript.trim().slice(0,300);
-      if(!commandMode){field.value=(field.value+' '+text).trim().slice(0,300);return;}
-      if(!text)return;
-      const suggestion=D.command(data,scope,text);
-      if(suggestion.capture || field.value.trim()){
-        field.value=(field.value+' '+(field.value.trim()?text:suggestion.capture)).trim().slice(0,300);
-        flash('Review this private draft before saving.');return;
+      if (voice !== recorder || !field.isConnected || !data) return;
+      const text = e.results[0][0].transcript.trim().slice(0, 300);
+      if (!commandMode) {
+        field.value = (field.value + ' ' + text).trim().slice(0, 300);
+        return;
       }
-      const chosen=item(suggestion.id);
-      modal('command','Confirm voice command','<blockquote>'+esc(text)+'</blockquote><h3>'+esc(chosen.title)+'</h3><small>'+spaceTag(chosen.space)+' · '+stateNames[chosen.list]+'</small>',suggestion.action,chosen.id);
-      sheet.querySelector('[type=submit]').dataset.command=suggestion.action;
+      if (!text) return;
+      const suggestion = D.command(data, scope, text);
+      if (suggestion.capture || field.value.trim()) {
+        field.value = (field.value + ' ' + (field.value.trim() ? text : suggestion.capture))
+          .trim()
+          .slice(0, 300);
+        flash('Review this private draft before saving.');
+        return;
+      }
+      const chosen = item(suggestion.id);
+      modal(
+        'command',
+        'Confirm voice command',
+        '<blockquote>' +
+          esc(text) +
+          '</blockquote><h3>' +
+          esc(chosen.title) +
+          '</h3><small>' +
+          spaceTag(chosen.space) +
+          ' · ' +
+          stateNames[chosen.list] +
+          '</small>',
+        suggestion.action,
+        chosen.id,
+      );
+      sheet.querySelector('[type=submit]').dataset.command = suggestion.action;
     };
     recorder.onerror = () => {
-      if (voice === recorder && sheet.open)
-        error(Error('Dictation stopped. You can still type your note.'));
+      if (voice === recorder && sheet.open) error(Error('Dictation stopped. You can still type your note.'));
     };
     recorder.onend = () => {
       if (voice === recorder) voice = null;
@@ -1144,16 +1527,30 @@
   }
   async function click(b) {
     if (b.dataset.action === 'logout') return signOut();
-    if(!saving && !data && b.dataset.action==='social')return signIn($('#signin'),b.dataset.id);
-    if(!saving && !data && b.dataset.action==='providers'){
-      b.disabled=true;
-      const area=$('#social'),status=$('#authNotice');
-      status.textContent='Checking sign-in options…';
-      try{
-        const providers=await LoopsAuth.prepareSocial();
-        status.textContent='';
-        area.innerHTML=providers.map(p=>act('social',p==='google.com'?'Continue with Google':'Continue with Microsoft','','soft',p)).join('');
-      }catch(e){status.textContent=e.message;b.disabled=false;}
+    if (!saving && !data && b.dataset.action === 'social') return signIn($('#signin'), b.dataset.id);
+    if (!saving && !data && b.dataset.action === 'providers') {
+      b.disabled = true;
+      const area = $('#social'),
+        status = $('#authNotice');
+      status.textContent = 'Checking sign-in options…';
+      try {
+        const providers = await LoopsAuth.prepareSocial();
+        status.textContent = '';
+        area.innerHTML = providers
+          .map((p) =>
+            act(
+              'social',
+              p === 'google.com' ? 'Continue with Google' : 'Continue with Microsoft',
+              '',
+              'soft',
+              p,
+            ),
+          )
+          .join('');
+      } catch (e) {
+        status.textContent = e.message;
+        b.disabled = false;
+      }
       return;
     }
     if (!saving && !data && b.dataset.action === 'authMode') return showLogin(b.dataset.id);
@@ -1161,13 +1558,14 @@
     const action = b.dataset.action,
       k = b.dataset.id,
       i = item(k);
-    if (action.startsWith('source-'))  return sources.click(action.slice(7),k);
+    if (action.startsWith('source-')) return sources.click(action.slice(7), k);
     if (action.startsWith('ws-')) return workspace.click(action, k, b);
     switch (action) {
       case 'page':
         return go(k);
       case 'scope':
         scope = k;
+        if (scope) combined = null;
         return go('today');
       case 'capture':
         return capture();
@@ -1206,21 +1604,48 @@
         return edit(i);
       case 'detail':
         return detail(i);
-      case 'mcpSessions':return consentPanel();
-      case 'denyMcp':return authorise('deny');
-      case 'revokeMcp':{
-        const current=store;
-        await current.consent({action:'revoke',id:k});
-        if(store===current)return consentPanel();
+      case 'mcpSessions':
+        return consentPanel();
+      case 'denyMcp':
+        return authorise('deny');
+      case 'revokeMcp': {
+        const current = store;
+        await current.consent({ action: 'revoke', id: k });
+        if (store === current) return consentPanel();
         return;
       }
-      case 'memo':return audioNotes.open(i);
-      case 'recordNote':return audioNotes.start();
-      case 'stopNote':return audioNotes.stop();
-      case 'saveNote':return audioNotes.save(false);
-      case 'eraseNote':return audioNotes.save(true);
+      case 'tally':
+        return modal(
+          'tally',
+          'Prepare a Tally draft',
+          field('Description', 'description', i.title, 'required maxlength="300"') +
+            field('Work date', 'date', D.day(new Date(i.completed)), 'type="date" required') +
+            field('Actual minutes', 'duration', '', 'type="number" required min="1" max="1440"') +
+            field('Currency', 'currency', 'NZD', 'required pattern="[A-Z]{3}"') +
+            field('Tally project ID · optional', 'projectId', '', 'maxlength="36"') +
+            '<small>Non-billable draft only. No timer or estimate is used.</small>',
+          'Preview draft',
+          k,
+        );
+      case 'copyDraft':
+        await navigator.clipboard.writeText($('#editor [name=draft]').value);
+        return flash('Draft copied. Nothing has been submitted.');
+      case 'keepPrivate':
+        return commit((d) => {
+          delete d.items.find((i) => i.id === k).reviewVisibility;
+        }, 'Kept private.');
+      case 'memo':
+        return audioNotes.open(i);
+      case 'recordNote':
+        return audioNotes.start();
+      case 'stopNote':
+        return audioNotes.stop();
+      case 'saveNote':
+        return audioNotes.save(false);
+      case 'eraseNote':
+        return audioNotes.save(true);
       case 'command':
-        if(voice)return voice.stop();
+        if (voice) return voice.stop();
         return modalVoiceConsent(true);
       case 'dictate':
         return dictate();
@@ -1230,21 +1655,49 @@
       case 'short':
         filter = !filter;
         return render();
-      case 'sweep': return sweep();
-      case 'horizons': return modal('horizons','Horizons of focus',D.horizons.map((label,n)=>longField(label,'h'+n,data.horizons?.[n])).join(''),'Save horizons');
-      case 'plan': return projectPlan(data.projects.find(p=>p.id===k));
-      case 'combine': return combineCalendars();
-      case 'selectDay': calendarDay=k;calendarView='agenda';return render();
+      case 'agenda':
+        edit({ list: 'agenda' }, 'edit');
+        return;
+      case 'sweep':
+        return sweep();
+      case 'horizons':
+        return modal(
+          'horizons',
+          'Horizons of focus',
+          D.horizons.map((label, n) => longField(label, 'h' + n, data.horizons?.[n])).join(''),
+          'Save horizons',
+        );
+      case 'plan':
+        return projectPlan(data.projects.find((p) => p.id === k));
+      case 'combine':
+        return combineCalendars();
+      case 'checkIn':
+        close();
+        return go(k);
+      case 'selectDay':
+        calendarDay = k;
+        calendarView = 'agenda';
+        return render();
       case 'now':
         calendarDay = today();
         return render();
       case 'prevDay':
       case 'nextDay': {
-        calendarDay=D.shift(calendarDay,(action==='prevDay'?-1:1)*(calendarView==='week'?7:1),calendarView==='month');
+        calendarDay = D.shift(
+          calendarDay,
+          (action === 'prevDay' ? -1 : 1) * (calendarView === 'week' ? 7 : 1),
+          calendarView === 'month',
+        );
         return render();
       }
       case 'space':
-        return modal('space', k ? 'Edit space' : 'New space', newSpaceInputs(space(k)), 'Save space', k);
+        return modal(
+          'space',
+          k ? 'Edit space' : 'New space',
+          newSpaceInputs(space(k)) + visibilityFields(space(k)),
+          'Save space',
+          k,
+        );
       case 'project':
         return modal(
           'project',
@@ -1265,7 +1718,9 @@
           if (
             !p.closed &&
             d.items.some(
-              (i) => i.project === k && ['waiting', 'active', 'paused', 'ready', 'event'].includes(i.list),
+              (i) =>
+                i.project === k &&
+                ['waiting', 'agenda', 'active', 'paused', 'ready', 'event', 'tickler'].includes(i.list),
             )
           )
             throw Error('Resolve this project’s outstanding work first.');
@@ -1320,7 +1775,7 @@
         .replace(/\r?\n[ \t]+/g, ' ')
         .match(/^Subject:[ \t]*(.*)$/im)?.[1];
       if (!subject) throw Error('No subject found. Capture the message manually.');
-      return capture(subject.slice(0, 300));
+      return capture(subject.slice(0, 300), 'Email');
     }
     if (input.name === 'goFile') {
       const batch = JSON.parse(text);
@@ -1381,24 +1836,31 @@
     e.preventDefault();
     if (e.target.id === 'signin') return signIn(e.target);
     if (!data) return;
-    Promise.resolve().then(() => submit(e.target, e.submitter)).catch(error);
+    Promise.resolve()
+      .then(() => submit(e.target, e.submitter))
+      .catch(error);
   });
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (!data) return;
     if (el.dataset.project) {
-      if(saving){el.checked=!el.checked;return;}
-      const index=Number(el.dataset.step);
-      return commit(d=>{
-        const p=d.projects.find(p=>p.id===el.dataset.project);
-        const steps=p.checklist.split('\n');
-        steps[index]=(el.checked?'[x] ':'')+steps[index].replace(/^\[x\] /,'');
-        p.checklist=steps.join('\n');
-      },'Checklist saved.').then(()=>{if(el.isConnected)el.checked=!el.checked;});
+      if (saving) {
+        el.checked = !el.checked;
+        return;
+      }
+      const index = Number(el.dataset.step);
+      return commit((d) => {
+        const p = d.projects.find((p) => p.id === el.dataset.project);
+        const steps = p.checklist.split('\n');
+        steps[index] = (el.checked ? '[x] ' : '') + steps[index].replace(/^\[x\] /, '');
+        p.checklist = steps.join('\n');
+      }, 'Checklist saved.').then(() => {
+        if (el.isConnected) el.checked = !el.checked;
+      });
     }
-    if (el.name==='collection')sources.routeFields(el);
-    if(el.name==='consentTenant'&&pendingConsent&&!saving){
-      $('#editor').dataset.mode='switching';
+    if (el.name === 'collection') sources.routeFields(el);
+    if (el.name === 'consentTenant' && pendingConsent && !saving) {
+      $('#editor').dataset.mode = 'switching';
       return openTenant(el.value);
     }
     if (el.name === 'tenant') {
@@ -1411,13 +1873,18 @@
     if (el.type === 'file') return fileInput(el).catch(error);
     if (el.name === 'scope') {
       scope = el.value;
+      if (scope) combined = null;
       go('today');
     }
-    if (el.name === 'calendarView') { calendarView=el.value;render(); }
+    if (el.name === 'calendarView') {
+      calendarView = el.value;
+      render();
+    }
     if (el.name === 'calendarDate' && el.value) {
       calendarDay = el.value;
       render();
     }
+    if (el.name === 'daily') prompted = '';
     if (el.name === 'list' || el.name === 'space') fields();
   });
   document.addEventListener('input', (e) => {
@@ -1465,6 +1932,7 @@
   window.addEventListener('focus', recheck);
   document.addEventListener('visibilitychange', recheck);
   setInterval(checkExpiry, 10000);
+  setInterval(dailyReminder, 30000);
   setInterval(() => {
     if (data && page === 'today' && !sheet.open && !saving && !main.contains(document.activeElement))
       render();

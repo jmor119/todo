@@ -42,8 +42,8 @@ test('MCP denies writes by default and rejects cross-space items and argument in
   assert.equal((await call('capture', { title: 'Work' })).error.code, -32602);
   assert.equal((await call('get_item', { id: excluded.id })).result.isError, true);
   assert.equal((await call('list_items', { list: 'inbox', scope: 'everything' })).error.code, -32602);
-  assert.doesNotMatch(JSON.stringify(await call('search_items',{query:'Hidden'})),/Hidden/);
-  assert.deepEqual(JSON.parse((await call('list_projects',{})).result.content[0].text).items,[]);
+  assert.doesNotMatch(JSON.stringify(await call('search_items', { query: 'Hidden' })), /Hidden/);
+  assert.deepEqual(JSON.parse((await call('list_projects', {})).result.content[0].text).items, []);
   assert.doesNotMatch(JSON.stringify(await call('list_items', { list: 'inbox' })), /Hidden/);
 });
 test('MCP capture, clarification and completion share the same domain and versioned list', async () => {

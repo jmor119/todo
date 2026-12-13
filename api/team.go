@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -12,7 +13,13 @@ import (
 
 // A separate document contains only explicit projections and requests. Membership
 // keys change on rejoining, so a new invitation cannot revive an earlier grant.
+type room struct {
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	People []string `json:"people"`
+}
 type teamBoard struct {
+	Spaces  []room
 	Intake  map[string]bool
 	Records []publication
 }
@@ -30,6 +37,8 @@ type publication struct {
 	Audience []string `json:"audience,omitempty"`
 }
 type teamChange struct {
+	Extras                                                    []struct{ ID, Title string }
+	People                                                    []string
 	Action, Version, ID, Title, To, Label, Date, Status, Kind string
 	Enabled                                                   bool
 }
@@ -72,13 +81,29 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 			delete(b.Intake, k)
 		}
 	}
+	spaces := map[string]room{}
+	allowed := []room{}
+	for n, space := range b.Spaces {
+		people := []string{}
+		for _, k := range space.People {
+			if _, ok := members[k]; ok {
+				people = append(people, k)
+			}
+		}
+		space.People = people
+		b.Spaces[n] = space
+		spaces["space:"+space.ID] = space
+		if slices.Contains(people, me.Key) {
+			allowed = append(allowed, space)
+		}
+	}
 	// No orphaned requests, stale recipient IDs or automatic grants to new members.
 	live := []publication{}
 	for _, p := range b.Records {
 		if _, ok := members[p.From]; !ok {
 			continue
 		}
-		if _, ok := members[p.To]; !ok && p.To != "all" {
+		if _, ok := members[p.To]; !ok && p.To != "all" && spaces[p.To].ID == "" {
 			continue
 		}
 		if p.Kind == "request" && !b.Intake[p.To] {
@@ -120,7 +145,7 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 			p.Audience = nil
 			items = append(items, p)
 		}
-		return obj{"me": me.Key, "enabled": b.Intake[me.Key], "members": roster, "items": items, "version": version(row.Version)}, nil
+		return obj{"rooms": allowed, "owner": actor.UID == g.Owner, "me": me.Key, "enabled": b.Intake[me.Key], "members": roster, "items": items, "version": version(row.Version)}, nil
 	}
 	var q teamChange
 	if r.Method != "POST" || decode(r, &q) != nil {
@@ -131,6 +156,48 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	switch q.Action {
+	case "room", "closeRoom":
+		if actor.UID != g.Owner {
+			return nil, forbidden
+		}
+		if q.Action == "room" && (!validText(q.Title, 60) || len(q.People) > 99) {
+			return nil, invalid
+		}
+		people := []string{me.Key}
+		for _, k := range q.People {
+			if _, ok := members[k]; !ok || slices.Contains(people, k) {
+				return nil, invalid
+			}
+			people = append(people, k)
+		}
+		if q.ID == "" {
+			if q.Action != "room" || len(b.Spaces) >= 50 {
+				return nil, invalid
+			}
+			b.Spaces = append(b.Spaces, room{newID(), strings.TrimSpace(q.Title), people})
+		} else {
+			pos := slices.IndexFunc(b.Spaces, func(x room) bool { return x.ID == q.ID })
+			if pos < 0 {
+				return nil, forbidden
+			}
+			if q.Action == "closeRoom" {
+				b.Spaces = append(b.Spaces[:pos], b.Spaces[pos+1:]...)
+				people = nil
+			} else {
+				b.Spaces[pos] = room{q.ID, strings.TrimSpace(q.Title), people}
+			}
+			kept := []publication{}
+			for _, p := range b.Records {
+				if p.To == "space:"+q.ID {
+					if !slices.Contains(people, p.From) {
+						continue
+					}
+					p.Audience = slices.DeleteFunc(p.Audience, func(k string) bool { return !slices.Contains(people, k) })
+				}
+				kept = append(kept, p)
+			}
+			b.Records = kept
+		}
 	case "intake":
 		b.Intake[me.Key] = q.Enabled
 		if !q.Enabled {
@@ -149,7 +216,7 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 		if q.To == me.Key {
 			return nil, invalid
 		}
-		if _, ok := members[q.To]; !ok && q.To != "all" {
+		if _, ok := members[q.To]; !ok && q.To != "all" && !(q.Kind == "share" && slices.Contains(spaces[q.To].People, me.Key)) {
 			return nil, forbidden
 		}
 		if len(b.Records) >= 500 {
@@ -168,6 +235,16 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 			}
 			p.Status = q.Status
 			p.State = "Shared"
+			if room := spaces[q.To]; room.ID != "" {
+				for _, k := range room.People {
+					if k != me.Key {
+						p.Audience = append(p.Audience, k)
+					}
+				}
+				if len(p.Audience) == 0 {
+					return nil, invalid
+				}
+			}
 			if q.To == "all" {
 				for k := range members {
 					if k != me.Key {
@@ -185,7 +262,26 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 		default:
 			return nil, invalid
 		}
+		if len(q.Extras) > 0 && (q.Kind != "share" || q.Label == "" || len(q.Extras) > 11 || len(b.Records)+len(q.Extras) >= 500) {
+			return nil, invalid
+		}
 		b.Records = append([]publication{p}, b.Records...)
+		for _, x := range q.Extras {
+			if !validText(x.Title, 300) || !teamID.MatchString(x.ID) {
+				return nil, invalid
+			}
+			for _, prior := range b.Records {
+				if prior.ID == x.ID {
+					return nil, conflict
+				}
+			}
+			sibling := p
+			sibling.ID = x.ID
+			sibling.Title = strings.TrimSpace(x.Title)
+			sibling.Status = ""
+			sibling.Date = ""
+			b.Records = append([]publication{sibling}, b.Records...)
+		}
 	default:
 		index := -1
 		for i, p := range b.Records {

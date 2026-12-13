@@ -33,15 +33,15 @@ func toolSet(write bool) []obj {
 	id := obj{"type": "string", "pattern": "^[a-f0-9-]{36}$"}
 	date := obj{"type": "string", "format": "date"}
 	offset := obj{"type": "integer", "minimum": 0, "maximum": 10000}
-	add("list_items", "Read one workflow list in the approved space.", obj{"list": obj{"type": "string", "enum": []string{"inbox", "ready", "waiting", "tickler", "active", "paused", "reference", "someday", "done", "event"}}, "offset": offset}, []string{"list"}, false)
+	add("list_items", "Read one workflow list in the approved space.", obj{"list": obj{"type": "string", "enum": []string{"inbox", "ready", "waiting", "agenda", "tickler", "active", "paused", "reference", "someday", "done", "event"}}, "offset": offset}, []string{"list"}, false)
 	add("get_item", "Inspect a single task by ID.", obj{"id": id}, []string{"id"}, false)
 	add("search_items", "Find titles in the approved space.", obj{"query": text, "offset": offset}, []string{"query"}, false)
 	add("list_projects", "List outcomes in the approved space.", obj{"offset": offset}, nil, false)
 	add("agenda", "See dated items between two inclusive local dates.", obj{"from": date, "through": date, "offset": offset}, []string{"from", "through"}, false)
 	add("next_action", "Pick a ready task using context, energy and free time. Supply an IANA time zone.", obj{"zone": text}, []string{"zone"}, false)
 	add("capture", "Capture privately. Supply a fresh UUID, reusing it only to retry.", obj{"id": id, "title": text}, []string{"id", "title"}, true)
-	add("clarify", "Decide an Inbox item. Waiting needs who. Tickler needs date.", obj{"id": id, "title": text, "list": obj{"type": "string", "enum": []string{"ready", "waiting", "tickler", "someday", "reference"}}, "who": text, "date": date, "minutes": obj{"type": "integer", "minimum": 1, "maximum": 1440}, "context": obj{"type": "string", "enum": ctxNames}, "energy": obj{"type": "string", "enum": levels}}, []string{"id", "title", "list"}, true)
-	add("change_progress", "Start, pause, resume, finish or reopen. Use the app for recurring completions.", obj{"id": id, "action": obj{"type": "string", "enum": []string{"Start", "Pause", "Resume", "Complete", "Reopen"}}}, []string{"id", "action"}, true)
+	add("clarify", "Decide an Inbox item. Waiting and agenda need who. Tickler needs date.", obj{"id": id, "title": text, "list": obj{"type": "string", "enum": []string{"ready", "waiting", "agenda", "tickler", "someday", "reference"}}, "who": text, "date": date, "minutes": obj{"type": "integer", "minimum": 1, "maximum": 1440}, "context": obj{"type": "string", "enum": ctxNames}, "energy": obj{"type": "string", "enum": levels}}, []string{"id", "title", "list"}, true)
+	add("change_progress", "Start, pause, resume, finish or reopen. Use the app for recurring completions.", obj{"id": id, "action": obj{"type": "string", "enum": []string{"Start", "Pause", "Resume", "Complete", "Reopen", "Revisit"}}}, []string{"id", "action"}, true)
 	return tools
 }
 func allowedArgs(tools []obj, name string, args obj) bool {
@@ -252,7 +252,7 @@ func (s service) remoteTool(ctx context.Context, path string, gc *guard, g acces
 		data["items"] = append([]any{target}, items...)
 		action = "Captured"
 	case "clarify":
-		if target["list"] != "inbox" || args["list"] == "waiting" && args["who"] == nil || args["list"] == "tickler" && args["date"] == nil {
+		if target["list"] != "inbox" || (args["list"] == "waiting" || args["list"] == "agenda") && !validText(asString(args["who"]), 120) || args["list"] == "tickler" && args["date"] == nil {
 			return nil, invalid
 		}
 		for _, k := range []string{"title", "list", "context", "energy", "minutes"} {
@@ -260,16 +260,16 @@ func (s service) remoteTool(ctx context.Context, path string, gc *guard, g acces
 				target[k] = args[k]
 			}
 		}
-		if args["list"] == "waiting" {
+		if args["list"] == "waiting" || args["list"] == "agenda" {
 			target["who"] = args["who"]
 		}
-		if args["date"] != nil && slices.Contains([]string{"ready", "waiting", "tickler"}, asString(args["list"])) {
+		if args["date"] != nil && slices.Contains([]string{"ready", "waiting", "agenda", "tickler"}, asString(args["list"])) {
 			target["date"] = args["date"]
 		}
 		action = "Clarified"
 	case "change_progress":
 		operation := asString(args["action"])
-		changes := map[string]map[string]string{"Start": {"ready": "active"}, "Pause": {"active": "paused"}, "Resume": {"paused": "active"}, "Complete": {"ready": "done", "paused": "done", "active": "done", "waiting": "done"}, "Reopen": {"done": "ready"}}
+		changes := map[string]map[string]string{"Start": {"ready": "active"}, "Pause": {"active": "paused"}, "Resume": {"paused": "active"}, "Complete": {"ready": "done", "paused": "done", "active": "done", "waiting": "done", "agenda": "done"}, "Reopen": {"done": "ready"}, "Revisit": {"agenda": "inbox", "waiting": "inbox", "tickler": "inbox", "someday": "inbox", "reference": "inbox"}}
 		next := changes[operation][asString(target["list"])]
 		if next == "" || operation == "Complete" && asString(target["repeat"]) != "" {
 			return nil, invalid
@@ -280,7 +280,7 @@ func (s service) remoteTool(ctx context.Context, path string, gc *guard, g acces
 		} else if operation == "Reopen" {
 			delete(target, "completed")
 		}
-		action = map[string]string{"Start": "Started", "Pause": "Paused", "Resume": "Resumed", "Complete": "Completed", "Reopen": "Reopened"}[operation]
+		action = map[string]string{"Start": "Started", "Pause": "Paused", "Resume": "Resumed", "Complete": "Completed", "Reopen": "Reopened", "Revisit": "Revisited"}[operation]
 	default:
 		return nil, invalid
 	}

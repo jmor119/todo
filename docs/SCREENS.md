@@ -1,5 +1,9 @@
 # Closing the Loops · screen plan
 
+**S04, S16, S17 and S38 in the pilot.** Settings → Edit preferences → Daily check-in while open. Weekly Review → Agendas → Add topic → Person or meeting → optional calendar date. Organisation → Next Actions or Waiting For → Review on team board. Complete one delegation and check both members see the single result in Done. Manage spaces → Edit → Offer Tally drafts → Done → Tally draft → supply minutes → review and copy. No automatic entry is sent.
+
+**S27–30 in the pilot.** Today → Open team board → Create shared space → select members. Manage spaces → Edit sets independent manual and imported review prompts. Task detail → Share an update, or Today → Share category → choose private space and category → write separate titles → preview recipients → confirm. Test removing someone, adding someone and then checking earlier posts. Keep source content out of the recipient view.
+
 **S06 and S35.** Task detail → Private voice note → allow microphone → record → stop and listen → save or discard. Capture → Voice command → exact match and confirmation or private draft. Remote client → hosted sign-in → choose organisation and space → approve only the displayed rights → Settings → Connected assistants → Revoke access. A stale code, wrong client or removed membership must fail.
 
 **Additional pilot journeys.** S03 opens a resumable four-pass sweep from Today. S14 opens the project plan, checklist and next action. S21–22 save longer-term horizons. S24–25 combine private calendars across current memberships and navigate weeks and months. S31–32 in the application use Connections → Add account → provider consent → Choose source → Save mapping → Preview → Import selected. Verify that an unauthorised collection is rejected and an overlapping event creates one copy. S02 offers hosted Google or Microsoft login only when configured.

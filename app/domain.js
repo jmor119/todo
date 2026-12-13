@@ -8,6 +8,7 @@
     'paused',
     'done',
     'waiting',
+    'agenda',
     'someday',
     'reference',
     'tickler',
@@ -41,25 +42,32 @@
     );
     return s.trim();
   };
-  const repeats = ['daily','weekdays','weekly','monthly'];
-  function shift(date,n,monthly=false,anchor=0) {
+  const repeats = ['daily', 'weekdays', 'weekly', 'monthly'];
+  function shift(date, n, monthly = false, anchor = 0) {
     check(isDay(date) && Number.isInteger(n), 'Invalid calendar date.');
-    const d=new Date(date+'T12:00');
-    if(monthly) {
-      const wanted=anchor||d.getDate();
-      d.setDate(1); d.setMonth(d.getMonth()+n);
-      d.setDate(Math.min(wanted, new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
-    } else d.setDate(d.getDate()+n);
+    const d = new Date(date + 'T12:00');
+    if (monthly) {
+      const wanted = anchor || d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + n);
+      d.setDate(Math.min(wanted, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    } else d.setDate(d.getDate() + n);
     return day(d);
   }
-  function nextOccurrence(i,now) {
-    const start=i.date||day(now);
-    let date=shift(start,i.repeat==='weekly'?7:1,i.repeat==='monthly',i.anchor);
-    if(i.repeat==='weekdays')while([0,6].includes(new Date(date+'T12:00').getDay())) date=shift(date,1);
+  function nextOccurrence(i, now) {
+    const start = i.date || day(now);
+    let date = shift(start, i.repeat === 'weekly' ? 7 : 1, i.repeat === 'monthly', i.anchor);
+    if (i.repeat === 'weekdays')
+      while ([0, 6].includes(new Date(date + 'T12:00').getDay())) date = shift(date, 1);
     return date;
   }
-  const planFields=['purpose','vision','ideas','sequence','checklist'];
-  const horizons=['Areas of focus','One to two year goals','Three to five year vision','Purpose and principles'];
+  const planFields = ['purpose', 'vision', 'ideas', 'sequence', 'checklist'];
+  const horizons = [
+    'Areas of focus',
+    'One to two year goals',
+    'Three to five year vision',
+    'Purpose and principles',
+  ];
   function validate(data) {
     const invalid = 'This file is not a valid Closing the Loops backup.';
     check(data && data.version === 1 && Number.isSafeInteger(data.revision) && data.revision >= 0, invalid);
@@ -77,7 +85,8 @@
     }
     for (const p of data.projects) {
       clean(p.name, 160);
-      for (const key of planFields) check(p[key]===undefined||(typeof p[key]==='string'&&p[key].length<=3000),invalid);
+      for (const key of planFields)
+        check(p[key] === undefined || (typeof p[key] === 'string' && p[key].length <= 3000), invalid);
       check(
         typeof p.closed === 'boolean' && (!p.space || data.spaces.some((s) => s.id === p.space)),
         invalid,
@@ -86,10 +95,14 @@
     for (const item of data.items) {
       clean(item.title);
       clean(item.input);
-      check(!item.repeat||repeats.includes(item.repeat),invalid);
-      check(!item.anchor||Number.isInteger(item.anchor)&&item.anchor>0&&item.anchor<=31,invalid);
-      check(!item.category||typeof item.category==='string'&&item.category.length<=60,invalid);
-      check(!item.also||Array.isArray(item.also)&&item.also.every(x=>data.spaces.some(s=>s.id===x)),invalid);
+      check(!item.repeat || repeats.includes(item.repeat), invalid);
+      check(!item.anchor || (Number.isInteger(item.anchor) && item.anchor > 0 && item.anchor <= 31), invalid);
+      check(!item.category || (typeof item.category === 'string' && item.category.length <= 60), invalid);
+      check(
+        !item.also ||
+          (Array.isArray(item.also) && item.also.every((x) => data.spaces.some((s) => s.id === x))),
+        invalid,
+      );
       check(
         lists.includes(item.list) && (!item.space || data.spaces.some((s) => s.id === item.space)),
         invalid,
@@ -108,7 +121,10 @@
       );
       check(!['event', 'tickler'].includes(item.list) || item.date, 'Choose a date.');
       check(item.list !== 'event' || item.time, 'Choose a start time.');
-      check(item.list !== 'waiting' || item.who?.trim(), 'Enter who you are waiting for.');
+      check(
+        !['waiting', 'agenda'].includes(item.list) || (typeof item.who === 'string' && item.who.trim()),
+        'Enter a person or meeting.',
+      );
       check(
         Array.isArray(item.history) &&
           item.history.every(
@@ -120,10 +136,20 @@
       check(item.list !== 'done' || Number.isFinite(Date.parse(item.completed)), invalid);
       check(item.list !== 'trash' || (lists.includes(item.previous) && item.previous !== 'trash'), invalid);
     }
-    check(data.sweep===undefined || (Number.isInteger(data.sweep) && data.sweep>=0 && data.sweep<=4),invalid);
-    check(data.horizons===undefined||(Array.isArray(data.horizons)&&data.horizons.length===4&&data.horizons.every(s=>typeof s==='string'&&s.length<=3000)),invalid);
+    check(
+      data.sweep === undefined || (Number.isInteger(data.sweep) && data.sweep >= 0 && data.sweep <= 4),
+      invalid,
+    );
+    check(
+      data.horizons === undefined ||
+        (Array.isArray(data.horizons) &&
+          data.horizons.length === 4 &&
+          data.horizons.every((s) => typeof s === 'string' && s.length <= 3000)),
+      invalid,
+    );
     const s = data.settings,
       r = data.review;
+    check(!s?.daily || (typeof s.daily === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s.daily)), invalid);
     check(
       s &&
         typeof s.name === 'string' &&
@@ -206,6 +232,7 @@
         'inbox',
         'ready',
         'waiting',
+        'agenda',
         'someday',
         'tickler',
         'reference',
@@ -220,7 +247,9 @@
     const title = clean(values.title);
     const space = values.space || '';
     const projectId = values.outcome?.trim() ? project(data, values.outcome, space) : '';
-    const dated = ['ready', 'active', 'paused', 'waiting', 'tickler', 'event'].includes(values.list);
+    const dated = ['ready', 'active', 'paused', 'waiting', 'agenda', 'tickler', 'event'].includes(
+      values.list,
+    );
     const when = dated ? values.date || '' : '';
     check(!dated || !values.time || when, 'Choose a date for this start time.');
     Object.assign(item, {
@@ -228,7 +257,7 @@
       space,
       project: projectId,
       list: values.list,
-      who: values.list === 'waiting' ? values.who.trim() : '',
+      who: ['waiting', 'agenda'].includes(values.list) ? values.who.trim() : '',
       date: when,
       time: when ? values.time || '' : '',
       context: values.context || 'Anywhere',
@@ -236,13 +265,18 @@
       energy: values.energy || 'Medium',
       priority: Number(values.priority || 2),
     });
-    if(Object.hasOwn(values,'category')) item.category=values.category.trim();
-    if(Object.hasOwn(values,'repeat') && values.repeat && ['ready','paused','active'].includes(item.list)){
-      check(item.date,'Choose the first date for this repeat.');
-      item.repeat=values.repeat;
-      item.anchor=Number(item.date.slice(-2));
-    } else if(Object.hasOwn(values,'repeat') || !['ready','paused','active'].includes(item.list)){
-      delete item.repeat; delete item.anchor;
+    if (Object.hasOwn(values, 'category')) item.category = values.category.trim();
+    if (
+      Object.hasOwn(values, 'repeat') &&
+      values.repeat &&
+      ['ready', 'paused', 'active'].includes(item.list)
+    ) {
+      check(item.date, 'Choose the first date for this repeat.');
+      item.repeat = values.repeat;
+      item.anchor = Number(item.date.slice(-2));
+    } else if (Object.hasOwn(values, 'repeat') || !['ready', 'paused', 'active'].includes(item.list)) {
+      delete item.repeat;
+      delete item.anchor;
     }
     if (item.list === 'done') item.completed = now.toISOString();
     record(item, item.list === 'done' ? 'Completed' : prev === 'inbox' ? 'Clarified' : 'Edited', now);
@@ -257,9 +291,9 @@
       Start: { ready: 'active' },
       Pause: { active: 'paused' },
       Resume: { paused: 'active' },
-      Complete: { active: 'done', ready: 'done', paused: 'done', waiting: 'done' },
+      Complete: { active: 'done', ready: 'done', paused: 'done', waiting: 'done', agenda: 'done' },
       Reopen: { done: 'ready' },
-      Revisit: { tickler: 'inbox', someday: 'inbox', reference: 'inbox', waiting: 'inbox' },
+      Revisit: { tickler: 'inbox', someday: 'inbox', reference: 'inbox', waiting: 'inbox', agenda: 'inbox' },
       Restore: { trash: item.previous },
     };
     if (action === 'Discard' && from !== 'trash') {
@@ -271,13 +305,13 @@
       item.list = next;
       if (action === 'Complete') {
         item.completed = now.toISOString();
-        if(item.repeat && !item.successor){
-          const next = {...item, id:id(), list:'ready',date:nextOccurrence(item,now), history:[]};
+        if (item.repeat && !item.successor) {
+          const next = { ...item, id: id(), list: 'ready', date: nextOccurrence(item, now), history: [] };
           delete next.completed;
           delete next.external;
           delete next.source;
-          record(next,'Repeated',now);
-          item.successor=next.id;
+          record(next, 'Repeated', now);
+          item.successor = next.id;
           data.items.unshift(next);
         }
       }
@@ -340,7 +374,9 @@
         (a, b) => b.priority - a.priority || Number(!!b.date) - Number(!!a.date) || a.minutes - b.minutes,
       );
   }
-  function recommend(data, scope, now) { return matches(data, scope, now)[0]; }
+  function recommend(data, scope, now) {
+    return matches(data, scope, now)[0];
+  }
   function advanceReview(data, now = new Date()) {
     const step = data.review.step;
     if ([1, 2, 10].includes(step))
@@ -350,19 +386,75 @@
       data.review.step = 0;
     } else data.review.step++;
   }
-  function command(data,scope,phrase) {
-    const raw=clean(phrase);
-    const m=/^(start|pause|resume|complete|finish|reopen|capture|add)\s+(.+?)[.!?]*$/i.exec(raw);
-    const actions={start:'Start',pause:'Pause',resume:'Resume',finish:'Complete',complete:'Complete',reopen:'Reopen'};
-    if(!m)return {capture:raw};
-    const action=actions[m[1].toLowerCase()];
-    if(!action)return {capture:m[2]};
-    const allowed={Start:['ready'],Pause:['active'],Resume:['paused'],Complete:['ready','paused','active','waiting'],Reopen:['done']};
-    const normalize=s=>s.toLowerCase().trim().replace(/[.!?]+$/,'');
-    const matches=data.items.filter(i=>(!scope||i.space===scope)&&allowed[action].includes(i.list)&&normalize(i.title)===normalize(m[2]));
-    return matches.length===1?{action,id:matches[0].id}:{capture:raw};
+  function command(data, scope, phrase) {
+    const raw = clean(phrase);
+    const m = /^(start|pause|resume|complete|finish|reopen|capture|add)\s+(.+?)[.!?]*$/i.exec(raw);
+    const actions = {
+      start: 'Start',
+      pause: 'Pause',
+      resume: 'Resume',
+      finish: 'Complete',
+      complete: 'Complete',
+      reopen: 'Reopen',
+    };
+    if (!m) return { capture: raw };
+    const action = actions[m[1].toLowerCase()];
+    if (!action) return { capture: m[2] };
+    const allowed = {
+      Start: ['ready'],
+      Pause: ['active'],
+      Resume: ['paused'],
+      Complete: ['ready', 'paused', 'active', 'waiting'],
+      Reopen: ['done'],
+    };
+    const normalize = (s) =>
+      s
+        .toLowerCase()
+        .trim()
+        .replace(/[.!?]+$/, '');
+    const matches = data.items.filter(
+      (i) =>
+        (!scope || i.space === scope) &&
+        allowed[action].includes(i.list) &&
+        normalize(i.title) === normalize(m[2]),
+    );
+    return matches.length === 1 ? { action, id: matches[0].id } : { capture: raw };
+  }
+  function tally(data, item, values) {
+    check(
+      item.list === 'done' && data.spaces.some((s) => s.id === item.space && s.timesheets === true),
+      'Enable Tally drafts for this space first.',
+    );
+    const minutes = Number(values.duration);
+    check(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440, 'Enter your actual minutes.');
+    check(
+      isDay(values.date) && /^[A-Z]{3}$/.test(values.currency),
+      'Use a real date and three-letter currency.',
+    );
+    const projectId = values.projectId.trim() || null;
+    check(
+      !projectId || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId),
+      'Use a valid Tally project UUID.',
+    );
+    const entry = {
+      description: clean(values.description),
+      projectId,
+      date: values.date,
+      start: null,
+      durationSec: minutes * 60,
+      billable: false,
+      source: 'mcp',
+      rateMinor: 0,
+      currency: values.currency,
+      checkinId: null,
+    };
+    return {
+      name: 'create_time_entry',
+      arguments: { operation_id: item.id, id: item.id, version: 0, data: entry },
+    };
   }
   const api = {
+    tally,
     command,
     blank,
     validate,
@@ -378,7 +470,11 @@
     matches,
     contexts,
     energy,
-    shift, repeats, horizons, planFields, advanceReview,
+    shift,
+    repeats,
+    horizons,
+    planFields,
+    advanceReview,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Loops = api;

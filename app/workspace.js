@@ -1,219 +1,752 @@
 // Explicit, versioned previews. The main list and exports never contain provider secrets.
 window.LoopsWorkspace = function (ui) {
   'use strict';
-  const { act, esc, card, field, pick, modal, flash, close, edit, detail, commit, destination, destinationId, stamp } = ui;
-  const providers = {openai:'OpenAI', claude:'Claude', grok:'Grok', local:'Ollama · this computer'};
-  const hints = {openai:'gpt-5-mini',claude:'claude-haiku-4-5',grok:'Grok model ID',local:'llama3.2'};
-  const btn = (action,label,key='',css='') => act('ws-'+action,label,'',css,key);
-  const inline = value => '<div class="inline bottom-action">'+value+'</div>';
-  const hint = value => '<p class="hint">'+value+'</p>';
+  const {
+    act,
+    esc,
+    card,
+    field,
+    pick,
+    modal,
+    flash,
+    close,
+    edit,
+    detail,
+    commit,
+    destination,
+    destinationId,
+    stamp,
+  } = ui;
+  const providers = { openai: 'OpenAI', claude: 'Claude', grok: 'Grok', local: 'Ollama · this computer' };
+  const hints = {
+    openai: 'gpt-5-mini',
+    claude: 'claude-haiku-4-5',
+    grok: 'Grok model ID',
+    local: 'llama3.2',
+  };
+  const btn = (action, label, key = '', css = '') => act('ws-' + action, label, '', css, key);
+  const inline = (value) => '<div class="inline bottom-action">' + value + '</div>';
+  const hint = (value) => '<p class="hint">' + value + '</p>';
   const D = window.Loops;
   const sheet = document.querySelector('#sheet');
-  let epoch=0, busy=false, board, ai, plan, draft;
-  function clear(){
-    epoch++; busy=false; board=ai=plan=draft=null;
+  let epoch = 0,
+    busy = false,
+    board,
+    ai,
+    plan,
+    draft;
+  function clear() {
+    epoch++;
+    busy = false;
+    board = ai = plan = draft = null;
   }
-  async function run(work){
-    if(busy)return;
-    const id=epoch, origin=ui.current.store;
-    const valid=()=>id===epoch && origin===ui.current.store;
-    busy=true;
-    try { await work(origin, valid); }
-    catch(e) { if(valid()) ui.error(e); }
-    finally { if(valid()) busy=false; }
+  async function run(work) {
+    if (busy) return;
+    const id = epoch,
+      origin = ui.current.store;
+    const valid = () => id === epoch && origin === ui.current.store;
+    busy = true;
+    try {
+      await work(origin, valid);
+    } catch (e) {
+      if (valid()) ui.error(e);
+    } finally {
+      if (valid()) busy = false;
+    }
   }
-  function teamCard(){
-    if(ui.current.store.tenant==='personal')return '';
-    return card('Team board',hint('Shared updates, delegated actions and requests from teammates.')+
-      inline(btn('team','Open team board','','primary')+btn('request','Send a capture')));
+  // Render live commitments alongside private tasks without duplicating board records in exports.
+  let sequence = 0;
+  async function commitments(fresh) {
+    const target = document.querySelector('[data-commitments]');
+    if (!target) return;
+    const { store } = ui.current;
+    const id = ++sequence;
+    const current = () => id === sequence && store === ui.current.store && target.isConnected;
+    try {
+      const snapshot = fresh || (await store.team());
+      if (!current()) return;
+      const today = ui.today();
+      const which = target.dataset.commitments;
+      const list = snapshot.items.filter((p) => {
+        const received = p.to === snapshot.me;
+        if (which === 'inbox')
+          return received && (p.kind === 'request' || (p.kind === 'delegate' && p.state === 'Pending'));
+        if (p.kind !== 'delegate') return false;
+        if (which === 'done') return p.state === 'Done';
+        if (which === 'actions') return received && ['Accepted', 'In progress'].includes(p.state);
+        if (which === 'waiting') return !received && p.state !== 'Done';
+        return (
+          p.state !== 'Done' &&
+          ((p.date && p.date <= today) || (!received && ['Declined', 'New date proposed'].includes(p.state)))
+        );
+      });
+      list.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+      const headings = {
+        inbox: 'Team requests',
+        actions: 'Accepted delegations',
+        waiting: 'Delegated by you',
+        done: 'Completed delegations',
+        today: 'Team follow-ups',
+      };
+      target.innerHTML = list.length
+        ? card(
+            headings[which],
+            list
+              .map((p) => {
+                const other = snapshot.members.find((m) => m.id === (p.from === snapshot.me ? p.to : p.from));
+                return (
+                  '<div class="stat"><b>' +
+                  esc(p.title) +
+                  '</b><small>' +
+                  [other?.email, p.state, p.date].filter(Boolean).map(esc).join(' · ') +
+                  '</small></div>'
+                );
+              })
+              .join('') + inline(btn('team', 'Review on team board')),
+          )
+        : '';
+    } catch {
+      if (current()) target.innerHTML = hint('Team updates unavailable.') + btn('team', 'Check team board');
+    }
+  }
+  function teamCard() {
+    if (ui.current.store.tenant === 'personal') return '';
+    return card(
+      'Team board',
+      hint('Shared updates, delegated actions and requests from teammates.') +
+        inline(
+          btn('team', 'Open team board', '', 'primary') +
+            btn('request', 'Send a capture') +
+            btn('category', 'Share category'),
+        ),
+    );
   }
   function options(i) {
-    return inline((i.list==='inbox'?btn('clarify','Suggest a next action',i.id):'')+
-      (ui.current.store.tenant!=='personal' && i.list!=='trash' ?
-        btn('share','Share an update',i.id)+(!['done','event'].includes(i.list)?btn('delegate','Delegate',i.id):''):''));
+    return inline(
+      (i.list === 'inbox' ? btn('clarify', 'Suggest a next action', i.id) : '') +
+        (ui.current.store.tenant !== 'personal' && i.list !== 'trash'
+          ? btn('share', 'Share an update', i.id) +
+            (!['done', 'event'].includes(i.list) ? btn('delegate', 'Delegate', i.id) : '')
+          : ''),
+    );
   }
   function aiPanel(info) {
-    ai=info;
-    const rows=Object.keys(providers).filter(p=>p!=='local'||info.local).map(p=>{
-      const model=info.models[p];
-      const status=model?esc(model)+(p===info.active?' · Active':''):'No model configured';
-      const controls=info.admin?inline(btn('config',model?'Edit':'Configure',p)+
-        (model&&p!==info.active?btn('activate','Use this model',p):'')+
-        (model?btn('forget','Remove',p,'danger link'):'')):'';
-      return '<section class="provider"><b>'+providers[p]+'</b><small>'+status+'</small>'+controls+'</section>';
-    }).join('');
-    const log=(info.log||[]).map(v=>'<div class="stat"><b>'+esc(v.action)+' · '+esc(providers[v.provider])+'</b><small>'+esc(stamp(v.at))+' · '+esc(v.actor)+'</small></div>').join('');
-    modal('ws-panel','AI settings',hint(ui.current.store.tenant==='personal'?'Private to this account.':'The owner manages keys and the request limit for this organisation.')+
-      '<div class="usage"><strong>'+info.used+' of '+info.limit+'</strong> requests today · resets at midnight UTC</div>'+rows+
-      (log?'<details><summary>Recent activity</summary>'+log+'</details>':'')+
-      hint('Suggestions are optional. Stored keys are encrypted on the server. Requests can incur provider charges, even on timeout.'),'');
+    ai = info;
+    const rows = Object.keys(providers)
+      .filter((p) => p !== 'local' || info.local)
+      .map((p) => {
+        const model = info.models[p];
+        const status = model ? esc(model) + (p === info.active ? ' · Active' : '') : 'No model configured';
+        const controls = info.admin
+          ? inline(
+              btn('config', model ? 'Edit' : 'Configure', p) +
+                (model && p !== info.active ? btn('activate', 'Use this model', p) : '') +
+                (model ? btn('forget', 'Remove', p, 'danger link') : ''),
+            )
+          : '';
+        return (
+          '<section class="provider"><b>' +
+          providers[p] +
+          '</b><small>' +
+          status +
+          '</small>' +
+          controls +
+          '</section>'
+        );
+      })
+      .join('');
+    const log = (info.log || [])
+      .map(
+        (v) =>
+          '<div class="stat"><b>' +
+          esc(v.action) +
+          ' · ' +
+          esc(providers[v.provider]) +
+          '</b><small>' +
+          esc(stamp(v.at)) +
+          ' · ' +
+          esc(v.actor) +
+          '</small></div>',
+      )
+      .join('');
+    modal(
+      'ws-panel',
+      'AI settings',
+      hint(
+        ui.current.store.tenant === 'personal'
+          ? 'Private to this account.'
+          : 'The owner manages keys and the request limit for this organisation.',
+      ) +
+        '<div class="usage"><strong>' +
+        info.used +
+        ' of ' +
+        info.limit +
+        '</strong> requests today · resets at midnight UTC</div>' +
+        rows +
+        (log ? '<details><summary>Recent activity</summary>' + log + '</details>' : '') +
+        hint(
+          'Suggestions are optional. Stored keys are encrypted on the server. Requests can incur provider charges, even on timeout.',
+        ),
+      '',
+    );
   }
   function aiConfig(p) {
-    if(!ai.admin||!Object.hasOwn(providers,p))return;
-    const existing=ai.models[p];
-    modal('ws-config',providers[p],field('Model ID','model',existing,'required autofocus maxlength="100" placeholder="'+esc(hints[p])+'"')+
-      (p==='local'?hint('Uses Ollama on the local server at 127.0.0.1:11434. No cloud fallback.'):
-       field(existing?'Replacement API key · leave blank to keep':'API key','apiKey','','type="password" autocomplete="new-password" maxlength="2048" minlength="12" '+(existing?'':'required')))+
-      field('Daily request limit across all models','limit',ai.limit,'type="number" min="0" max="500" required')+
-      hint('Set the limit to zero to pause requests. Saving selects this model for the current account or organisation.'),'Save and activate',p);
+    if (!ai.admin || !Object.hasOwn(providers, p)) return;
+    const existing = ai.models[p];
+    modal(
+      'ws-config',
+      providers[p],
+      field(
+        'Model ID',
+        'model',
+        existing,
+        'required autofocus maxlength="100" placeholder="' + esc(hints[p]) + '"',
+      ) +
+        (p === 'local'
+          ? hint('Uses Ollama on the local server at 127.0.0.1:11434. No cloud fallback.')
+          : field(
+              existing ? 'Replacement API key · leave blank to keep' : 'API key',
+              'apiKey',
+              '',
+              'type="password" autocomplete="new-password" maxlength="2048" minlength="12" ' +
+                (existing ? '' : 'required'),
+            )) +
+        field(
+          'Daily request limit across all models',
+          'limit',
+          ai.limit,
+          'type="number" min="0" max="500" required',
+        ) +
+        hint(
+          'Set the limit to zero to pause requests. Saving selects this model for the current account or organisation.',
+        ),
+      'Save and activate',
+      p,
+    );
   }
   async function applyAI(values) {
-    return run(async (store,ok)=>{
-      const info=await store.ai({...values,version:ai.version});
-      if(ok())aiPanel(info);
+    return run(async (store, ok) => {
+      const info = await store.ai({ ...values, version: ai.version });
+      if (ok()) aiPanel(info);
     });
   }
-  function previewAI(action,id) {
-    const {data,scope}=ui.current;
-    const items=action==='rank'?D.matches(ui.availability(),scope).slice(0,8):data.items.filter(i=>i.id===id&&i.list==='inbox');
-    if(!items.length)throw Error('No matching actions. Check your current availability.');
-    return run(async(store,ok)=>{
-      const out=await store.ai();
-      if(!ok())return;
-      ai=out;
-      if(!out.active||out.used>=out.limit)return aiPanel(out);
-      const ids=items.map(i=>i.id);
-      plan={action,ids,scope:action==='rank'?scope:'',version:out.version,listVersion:store.version()};
-      const rows=items.map((i,n)=>'<div class="stat"><b>'+(n+1)+'. '+esc(i.title)+'</b>'+(action==='rank'?'<small>'+i.minutes+' min · '+esc(i.context)+' · '+esc(i.energy)+' energy · priority '+i.priority+'</small>':'')+'</div>').join('');
-      modal('ws-propose','Review AI request',hint('Send only the fields shown below to <b>'+esc(providers[out.active])+' · '+esc(out.models[out.active])+'</b>? '+
-        (action==='rank'?'The model can select one eligible action.':'The model can propose a draft next action.'))+rows+
-        hint('One request · '+(out.limit-out.used)+' left today. Your list stays unchanged until you act.'),'Send for suggestion');
+  function previewAI(action, id) {
+    const { data, scope } = ui.current;
+    const items =
+      action === 'rank'
+        ? D.matches(ui.availability(), scope).slice(0, 8)
+        : data.items.filter((i) => i.id === id && i.list === 'inbox');
+    if (!items.length) throw Error('No matching actions. Check your current availability.');
+    return run(async (store, ok) => {
+      const out = await store.ai();
+      if (!ok()) return;
+      ai = out;
+      if (!out.active || out.used >= out.limit) return aiPanel(out);
+      const ids = items.map((i) => i.id);
+      plan = {
+        action,
+        ids,
+        scope: action === 'rank' ? scope : '',
+        version: out.version,
+        listVersion: store.version(),
+      };
+      const rows = items
+        .map(
+          (i, n) =>
+            '<div class="stat"><b>' +
+            (n + 1) +
+            '. ' +
+            esc(i.title) +
+            '</b>' +
+            (action === 'rank'
+              ? '<small>' +
+                i.minutes +
+                ' min · ' +
+                esc(i.context) +
+                ' · ' +
+                esc(i.energy) +
+                ' energy · priority ' +
+                i.priority +
+                '</small>'
+              : '') +
+            '</div>',
+        )
+        .join('');
+      modal(
+        'ws-propose',
+        'Review AI request',
+        hint(
+          'Send only the fields shown below to <b>' +
+            esc(providers[out.active]) +
+            ' · ' +
+            esc(out.models[out.active]) +
+            '</b>? ' +
+            (action === 'rank'
+              ? 'The model can select one eligible action.'
+              : 'The model can propose a draft next action.'),
+        ) +
+          rows +
+          hint(
+            'One request · ' +
+              (out.limit - out.used) +
+              ' left today. Your list stays unchanged until you act.',
+          ),
+        'Send for suggestion',
+      );
     });
   }
-  function suggest(){
-    return run(async(store,ok)=>{
-      const result=await store.ai(plan);
-      if(!ok()||plan.listVersion!==store.version())return;
-      const {data,scope}=ui.current;
-      if(plan.action==='rank'){
-        const i=D.matches(ui.availability(),scope).find(i=>i.id===result.id&&plan.ids.includes(i.id));
-        if(!i)throw Error('Availability changed. Review your next actions again.');
-        return modal('ws-result','Suggested action','<div class="provider"><small>'+esc(result.reason)+' · '+i.minutes+' min</small><h3>'+esc(i.title)+'</h3></div>'+inline(btn('inspect','View action',i.id,'primary')+act('close','Dismiss')),'');
+  function suggest() {
+    return run(async (store, ok) => {
+      const result = await store.ai(plan);
+      if (!ok() || plan.listVersion !== store.version()) return;
+      const { data, scope } = ui.current;
+      if (plan.action === 'rank') {
+        const i = D.matches(ui.availability(), scope).find(
+          (i) => i.id === result.id && plan.ids.includes(i.id),
+        );
+        if (!i) throw Error('Availability changed. Review your next actions again.');
+        return modal(
+          'ws-result',
+          'Suggested action',
+          '<div class="provider"><small>' +
+            esc(result.reason) +
+            ' · ' +
+            i.minutes +
+            ' min</small><h3>' +
+            esc(i.title) +
+            '</h3></div>' +
+            inline(btn('inspect', 'View action', i.id, 'primary') + act('close', 'Dismiss')),
+          '',
+        );
       }
-      modal('ws-use','Proposed next action','<blockquote>'+esc(data.items.find(i=>i.id===plan.ids[0]).input)+'</blockquote>'+
-        field('Review or edit this wording','suggestion',result.suggestion,'required maxlength="300"')+hint('The original capture stays in your Inbox until you save the decision.'),'Use in Clarify',plan.ids[0]);
+      modal(
+        'ws-use',
+        'Proposed next action',
+        '<blockquote>' +
+          esc(data.items.find((i) => i.id === plan.ids[0]).input) +
+          '</blockquote>' +
+          field('Review or edit this wording', 'suggestion', result.suggestion, 'required maxlength="300"') +
+          hint('The original capture stays in your Inbox until you save the decision.'),
+        'Use in Clarify',
+        plan.ids[0],
+      );
     });
   }
-  const memberName=id=>id===board.me?'You':id==='all'?'Team at sharing time':board.members.find(m=>m.id===id)?.email||'Former member';
-  const recipients=kind=>[
-    ...(kind==='share'&&board.members.length?[['all','All current members']]:[]),
-    ...board.members.filter(m=>kind==='share'||m.intake).map(m=>[m.id,m.email])
+  const memberName = (id) =>
+    id === board.me
+      ? 'You'
+      : id === 'all'
+        ? 'Team at sharing time'
+        : id?.startsWith('space:')
+          ? (board.rooms || []).find((r) => 'space:' + r.id === id)?.name || 'Shared space'
+          : board.members.find((m) => m.id === id)?.email || 'Former member';
+  const recipients = (kind) => [
+    ...(kind === 'share' && board.members.length ? [['all', 'All current members']] : []),
+    ...(kind === 'share'
+      ? (board.rooms || [])
+          .filter((r) => r.people.length > 1)
+          .map((r) => ['space:' + r.id, 'Shared space · ' + r.name])
+      : []),
+    ...board.members.filter((m) => kind === 'share' || m.intake).map((m) => [m.id, m.email]),
   ];
-  function teamPanel(data){
-    board=data;
-    const posts=data.items.map(p=>{
-      const own=p.from===board.me, open=p.state==='Pending';
-      let buttons='';
-      if(!own&&p.kind==='request')buttons=btn('file','Add to my Inbox',p.id,'primary')+btn('dismiss','Dismiss',p.id);
-      if(p.kind==='delegate'){
-        if(!own){
-          if(open)buttons=btn('accept','Accept',p.id,'primary')+btn('counter','Suggest a date',p.id)+btn('decline','Decline',p.id);
-          if(p.state==='Accepted')buttons=btn('start','Start',p.id);
-          if(['Accepted','In progress'].includes(p.state))buttons+=btn('finish','Complete',p.id,'primary');
-          if(p.state==='Done')buttons=btn('reopen','Reopen',p.id);
-        }else{
-          if(p.state==='New date proposed')buttons=btn('agree','Accept date',p.id);
-          if(p.state!=='Done')buttons+=btn('reassign','Reassign',p.id);
+  function teamPanel(data) {
+    board = data;
+    commitments(data);
+    const posts = data.items
+      .map((p) => {
+        const own = p.from === board.me,
+          open = p.state === 'Pending';
+        let buttons = '';
+        if (!own && p.kind === 'request')
+          buttons = btn('file', 'Add to my Inbox', p.id, 'primary') + btn('dismiss', 'Dismiss', p.id);
+        if (p.kind === 'delegate') {
+          if (!own) {
+            if (open)
+              buttons =
+                btn('accept', 'Accept', p.id, 'primary') +
+                btn('counter', 'Suggest a date', p.id) +
+                btn('decline', 'Decline', p.id);
+            if (p.state === 'Accepted') buttons = btn('start', 'Start', p.id);
+            if (['Accepted', 'In progress'].includes(p.state))
+              buttons += btn('finish', 'Complete', p.id, 'primary');
+            if (p.state === 'Done') buttons = btn('reopen', 'Reopen', p.id);
+          } else {
+            if (p.state === 'New date proposed') buttons = btn('agree', 'Accept date', p.id);
+            if (p.state !== 'Done') buttons += btn('reassign', 'Reassign', p.id);
+          }
         }
-      }
-      if(own)buttons+=btn('confirm-withdraw','Withdraw',p.id,'link danger');
-      const label=p.kind==='share'?'Shared update':p.kind==='request'?'Capture request':own?'Waiting For':'Delegation';
-      return '<article class="provider"><small>'+label+' · '+esc(memberName(p.from))+' → '+esc(memberName(p.to))+'</small><h3>'+esc(p.title)+'</h3><small>'+
-        [p.state,p.label,p.status,p.date].filter(Boolean).map(esc).join(' · ')+'</small>'+inline(buttons)+'</article>';
-    }).join('');
-    modal('ws-board','Team board',hint('Your private list stays separate. Capture requests and delegation offers are '+(data.enabled?'on.':'off.'))+
-      inline(btn('toggle',data.enabled?'Turn off requests':'Allow requests')+btn('request','New request')+btn('team','Refresh'))+
-      (posts||hint('No team posts for you yet. Share a limited update from a task or ask a teammate to send a request.')),'');
+        if (own) buttons += btn('confirm-withdraw', 'Withdraw', p.id, 'link danger');
+        const label =
+          p.kind === 'share'
+            ? 'Shared update'
+            : p.kind === 'request'
+              ? 'Capture request'
+              : own
+                ? 'Waiting For'
+                : 'Delegation';
+        return (
+          '<article class="provider"><small>' +
+          label +
+          ' · ' +
+          esc(memberName(p.from)) +
+          ' → ' +
+          esc(memberName(p.to)) +
+          '</small><h3>' +
+          esc(p.title) +
+          '</h3><small>' +
+          [p.state, p.label, p.status, p.date].filter(Boolean).map(esc).join(' · ') +
+          '</small>' +
+          inline(buttons) +
+          '</article>'
+        );
+      })
+      .join('');
+    modal(
+      'ws-board',
+      'Team board',
+      hint(
+        'Your private list stays separate. Capture requests and delegation offers are ' +
+          (data.enabled ? 'on.' : 'off.'),
+      ) +
+        inline(
+          btn('toggle', data.enabled ? 'Turn off requests' : 'Allow requests') +
+            btn('request', 'New request') +
+            btn('team', 'Refresh'),
+        ) +
+        (board.owner ? inline(btn('room', 'Create shared space')) : '') +
+        (board.rooms || [])
+          .map(
+            (room) =>
+              '<div class="stat between"><span>' +
+              esc(room.name) +
+              '<small> · ' +
+              room.people.length +
+              ' members</small></span>' +
+              (board.owner ? btn('room', 'Manage space', room.id) : '') +
+              '</div>',
+          )
+          .join('') +
+        (posts ||
+          hint(
+            'No team posts for you yet. Share a limited update from a task or ask a teammate to send a request.',
+          )),
+      '',
+    );
   }
-  function teamAction(action,id,extras={}) {
-    return run(async(store,ok)=>{
-      await store.team({action,id,version:board.version,...extras});
-      if(!ok())return;
-      const out=await store.team();
-      if(ok())teamPanel(out);
+  function teamAction(action, id, extras = {}) {
+    return run(async (store, ok) => {
+      await store.team({ action, id, version: board.version, ...extras });
+      if (!ok()) return;
+      const out = await store.team();
+      if (ok()) teamPanel(out);
     });
   }
-  function compose(kind,id,text=''){
-    const choices=recipients(kind);
-    if(!choices.length)return modal('ws-empty','No recipients',hint(kind==='share'?'Invite someone to your organisation first.':'A teammate needs to allow requests on their team board first.')+btn('team','Team board'),'');
-    const source=ui.current.data.items.find(i=>i.id===id);
-    const title=kind==='request'?'Capture for a teammate':kind==='delegate'?'Delegate an action':'Share an update';
-    modal('ws-compose',title,pick('Who can see this?', 'to',[['','Choose a recipient'],...choices],'')+
-      field(kind==='share'?'Separate shared title':'Message to your teammate','title',text,'autofocus required maxlength="300"')+
-      (kind==='share'?field('Shared category · optional','label','','maxlength="60"')+pick('Show status','status',[['','Hide status'],'Open','In progress','Done'],''):'')+
-      (kind!=='request'?field(kind==='share'?'Shared date · optional':'Follow-up date · optional','date','','type="date"'):'')+
-      hint(source?'Write only what the recipient should see. Your original title, notes, files and source stay private.':'They can review your message before adding it to their private Inbox.'),'Review before sending',kind);
+  function compose(kind, id, text = '') {
+    const choices = recipients(kind);
+    if (!choices.length)
+      return modal(
+        'ws-empty',
+        'No recipients',
+        hint(
+          kind === 'share'
+            ? 'Invite someone to your organisation first.'
+            : 'A teammate needs to allow requests on their team board first.',
+        ) + btn('team', 'Team board'),
+        '',
+      );
+    const source = ui.current.data.items.find((i) => i.id === id);
+    const title =
+      kind === 'request'
+        ? 'Capture for a teammate'
+        : kind === 'delegate'
+          ? 'Delegate an action'
+          : 'Share an update';
+    modal(
+      'ws-compose',
+      title,
+      pick('Who can see this?', 'to', [['', 'Choose a recipient'], ...choices], '') +
+        field(
+          kind === 'share' ? 'Separate shared title' : 'Message to your teammate',
+          'title',
+          text,
+          'autofocus required maxlength="300"',
+        ) +
+        (kind === 'share'
+          ? field('Shared category · optional', 'label', '', 'maxlength="60"') +
+            pick('Show status', 'status', [['', 'Hide status'], 'Open', 'In progress', 'Done'], '')
+          : '') +
+        (kind !== 'request'
+          ? field(
+              kind === 'share' ? 'Shared date · optional' : 'Follow-up date · optional',
+              'date',
+              '',
+              'type="date"',
+            )
+          : '') +
+        hint(
+          source
+            ? 'Write only what the recipient should see. Your original title, notes, files and source stay private.'
+            : 'They can review your message before adding it to their private Inbox.',
+        ),
+      'Review before sending',
+      kind,
+    );
   }
-  function previewTeam(kind,v){
-    if(!recipients(kind).some(([id])=>id===v.to))throw Error('Choose an eligible recipient first.');
-    draft={kind,id:crypto.randomUUID().replaceAll('-',''),...v};
-    modal('ws-send','Recipient preview',hint('To '+esc(v.to==='all'?board.members.map(m=>m.email).join(', '):memberName(v.to)))+
-      '<article class="provider"><small>From '+esc(ui.current.store.label)+'</small><h3>'+esc(v.title)+'</h3><small>'+[v.label,v.date,v.status].filter(Boolean).map(esc).join(' · ')+'</small></article>'+
-      hint(kind==='share'?'This is a snapshot. Later edits to your task stay private.':'The recipient can decline. No private list access is granted.'),'Confirm and send');
+  function chooseCategory() {
+    const { data } = ui.current;
+    const rows = data.items.filter((i) => i.category && i.list !== 'trash');
+    const keys = [...new Set(rows.map((i) => i.space + '|' + i.category))];
+    if (!keys.length)
+      return modal(
+        'ws-empty',
+        'Share category',
+        hint('Set a category on an action in Clarify or Edit first.'),
+        '',
+      );
+    const labels = keys.map((k) => {
+      const i = rows.find((i) => i.space + '|' + i.category === k);
+      return [k, (data.spaces.find((s) => s.id === i.space)?.name || 'Unfiled') + ' · ' + i.category];
+    });
+    modal(
+      'ws-category',
+      'Share category',
+      hint('Choose one private space and category. You decide which items and titles to release.') +
+        pick('Category', 'key', labels, keys[0]),
+      'Choose items',
+    );
   }
-  function click(name,id) {
-    const action=name.slice(3);
-    const {data}=ui.current;
-    if(action==='inspect')return detail(data.items.find(i=>i.id===id));
-    if(action==='ai')return run(async(store,ok)=>{ const out=await store.ai(); if(ok())aiPanel(out); });
-    if(action==='config')return aiConfig(id);
-    if(action==='activate')return applyAI({action,provider:id});
-    if(action==='forget')return modal('ws-remove','Remove '+providers[id]+'?',hint('Remove this model and its stored credential for the entire current account or organisation. Revoke the key separately with the provider.'),'Remove model',id);
-    if(['rank','clarify'].includes(action))return previewAI(action,id);
-    if(['team','request','share','delegate'].includes(action)){
-      const typed=sheet.querySelector('[name=title]')?.value||'';
-      return run(async(store,ok)=>{
-        const out=await store.team();
-        if(!ok())return;
-        board=out;
-        if(action==='team')return teamPanel(out);
-        return compose(action,id,action==='request'?typed:'');
+  function categoryInputs(v) {
+    const rows = ui.current.data.items.filter(
+      (i) => i.category && i.list !== 'trash' && i.space + '|' + i.category === v.key,
+    );
+    if (!rows.length) throw Error('No matching items.');
+    const inputs = rows
+      .map(
+        (i) =>
+          '<div class="provider"><small>Private · ' +
+          esc(i.title) +
+          '</small>' +
+          field('Shared title · leave blank to skip', 'projection', '', 'maxlength="300"') +
+          '</div>',
+      )
+      .join('');
+    modal(
+      'ws-project',
+      'Select category updates',
+      pick('Audience', 'to', [['', 'Choose a recipient'], ...recipients('share')], '') +
+        field('Shared category', 'label', rows[0].category, 'required maxlength="60"') +
+        hint('Up to 12 updates at once. New tasks will stay private.') +
+        inputs,
+      'Preview updates',
+    );
+  }
+  function previewTeam(kind, v) {
+    if (!recipients(kind).some(([id]) => id === v.to)) throw Error('Choose an eligible recipient first.');
+    draft = { kind, id: crypto.randomUUID().replaceAll('-', ''), ...v };
+    const room = (board.rooms || []).find((r) => 'space:' + r.id === v.to);
+    const target = room
+      ? room.name +
+        ' · ' +
+        room.people
+          .filter((k) => k !== board.me)
+          .map(memberName)
+          .join(', ')
+      : v.to === 'all'
+        ? board.members.map((m) => m.email).join(', ')
+        : memberName(v.to);
+    modal(
+      'ws-send',
+      'Recipient preview',
+      hint('To ' + esc(target)) +
+        '<article class="provider"><small>From ' +
+        esc(ui.current.store.label) +
+        '</small><h3>' +
+        esc(v.title) +
+        '</h3>' +
+        (v.extras || []).map((x) => '<h3>' + esc(x.title) + '</h3>').join('') +
+        '<small>' +
+        [v.label, v.date, v.status].filter(Boolean).map(esc).join(' · ') +
+        '</small></article>' +
+        hint(
+          kind === 'share'
+            ? 'This is a snapshot. Later edits to your task stay private.'
+            : 'The recipient can decline. No private list access is granted.',
+        ),
+      'Confirm and send',
+    );
+  }
+  function click(name, id) {
+    const action = name.slice(3);
+    const { data } = ui.current;
+    if (action === 'inspect') return detail(data.items.find((i) => i.id === id));
+    if (action === 'ai')
+      return run(async (store, ok) => {
+        const out = await store.ai();
+        if (ok()) aiPanel(out);
+      });
+    if (action === 'config') return aiConfig(id);
+    if (action === 'activate') return applyAI({ action, provider: id });
+    if (action === 'forget')
+      return modal(
+        'ws-remove',
+        'Remove ' + providers[id] + '?',
+        hint(
+          'Remove this model and its stored credential for the entire current account or organisation. Revoke the key separately with the provider.',
+        ),
+        'Remove model',
+        id,
+      );
+    if (['rank', 'clarify'].includes(action)) return previewAI(action, id);
+    if (['team', 'request', 'share', 'delegate', 'category'].includes(action)) {
+      const typed = sheet.querySelector('[name=title]')?.value || '';
+      return run(async (store, ok) => {
+        const out = await store.team();
+        if (!ok()) return;
+        board = out;
+        if (action === 'team') return teamPanel(out);
+        if (action === 'category') return chooseCategory();
+        return compose(action, id, action === 'request' ? typed : '');
       });
     }
-    if(action==='toggle')return board.enabled?modal('ws-disable','Turn off requests?',hint('Pending capture requests will be removed. Existing delegations stay on the board.'),'Turn off requests'):teamAction('intake','',{enabled:true});
-    if(action==='confirm-withdraw')return modal('ws-withdraw','Withdraw this post?',hint('This removes the team copy. A note already accepted into someone’s private Inbox stays there.'),'Withdraw',id);
-    if(action==='file')return modal('ws-file','Add to my Inbox','<blockquote>'+esc(board.items.find(p=>p.id===id).title)+'</blockquote>'+destination(''),'Capture privately',id);
-    if(action==='reassign'||action==='counter'){
-      const p=board.items.find(p=>p.id===id);
-      const choices=recipients('delegate').filter(([k])=>k!==p.to);
-      if(action==='reassign'&&!choices.length)throw Error('No other recipients have opted in.');
-      return modal('ws-'+action,action==='counter'?'Suggest a follow-up date':'Reassign this offer',
-        '<blockquote>'+esc(p.title)+'</blockquote>'+(action==='reassign'?pick('New recipient','to',choices,''):'')+
-        field('Date','date',p.date,'type="date" required'),action==='counter'?'Send proposal':'Confirm reassignment',id);
+    if (action === 'room') {
+      const room = board.rooms.find((r) => r.id === id);
+      const members = board.members
+        .map(
+          (m) =>
+            '<label class="check"><input type="checkbox" name="recipient" value="' +
+            esc(m.id) +
+            '" ' +
+            (room?.people.includes(m.id) ? 'checked' : '') +
+            '>' +
+            esc(m.email) +
+            '</label>',
+        )
+        .join('');
+      return modal(
+        'ws-room',
+        id ? 'Manage shared space' : 'Create shared space',
+        field('Shared space name', 'title', room?.name || '', 'required maxlength="60"') +
+          hint(
+            'You remain a member. Only checked members can receive new updates here. Removing a member withdraws their earlier access and their posts here. Adding someone never exposes past posts.',
+          ) +
+          members +
+          (id ? inline(btn('close-room', 'Close this space', id, 'danger link')) : ''),
+        'Save shared space',
+        id,
+      );
     }
-    if(['accept','decline','dismiss','agree','start','finish','reopen'].includes(action))return teamAction(action,id);
+    if (action === 'close-room')
+      return modal(
+        'ws-close-room',
+        'Close shared space?',
+        hint('All updates in this space will be withdrawn. Private originals remain in their owners’ lists.'),
+        'Close shared space',
+        id,
+      );
+    if (action === 'toggle')
+      return board.enabled
+        ? modal(
+            'ws-disable',
+            'Turn off requests?',
+            hint('Pending capture requests will be removed. Existing delegations stay on the board.'),
+            'Turn off requests',
+          )
+        : teamAction('intake', '', { enabled: true });
+    if (action === 'confirm-withdraw')
+      return modal(
+        'ws-withdraw',
+        'Withdraw this post?',
+        hint('This removes the team copy. A note already accepted into someone’s private Inbox stays there.'),
+        'Withdraw',
+        id,
+      );
+    if (action === 'file')
+      return modal(
+        'ws-file',
+        'Add to my Inbox',
+        '<blockquote>' + esc(board.items.find((p) => p.id === id).title) + '</blockquote>' + destination(''),
+        'Capture privately',
+        id,
+      );
+    if (action === 'reassign' || action === 'counter') {
+      const p = board.items.find((p) => p.id === id);
+      const choices = recipients('delegate').filter(([k]) => k !== p.to);
+      if (action === 'reassign' && !choices.length) throw Error('No other recipients have opted in.');
+      return modal(
+        'ws-' + action,
+        action === 'counter' ? 'Suggest a follow-up date' : 'Reassign this offer',
+        '<blockquote>' +
+          esc(p.title) +
+          '</blockquote>' +
+          (action === 'reassign' ? pick('New recipient', 'to', choices, '') : '') +
+          field('Date', 'date', p.date, 'type="date" required'),
+        action === 'counter' ? 'Send proposal' : 'Confirm reassignment',
+        id,
+      );
+    }
+    if (['accept', 'decline', 'dismiss', 'agree', 'start', 'finish', 'reopen'].includes(action))
+      return teamAction(action, id);
   }
-  async function submit(mode,v,id,f){
-    if(mode==='ws-config'){
-      f.elements.apiKey && (f.elements.apiKey.value='');
-      return applyAI({action:'configure',provider:id,model:v.model.trim(),limit:Number(v.limit),key:v.apiKey?.trim()||''});
+  async function submit(mode, v, id, f) {
+    if (mode === 'ws-category') return categoryInputs(v);
+    if (mode === 'ws-project') {
+      const titles = new FormData(f)
+        .getAll('projection')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!titles.length || titles.length > 12) throw Error('Enter between 1 and 12 shared titles.');
+      const extras = titles.slice(1).map((title) => ({ id: crypto.randomUUID().replaceAll('-', ''), title }));
+      return previewTeam('share', { to: v.to, label: v.label, title: titles[0], extras });
     }
-    if(mode==='ws-remove')return applyAI({action:'remove',provider:id});
-    if(mode==='ws-propose')return suggest();
-    if(mode==='ws-use'){
-      edit(ui.current.data.items.find(i=>i.id===id));
-      sheet.querySelector('[name=title]').value=v.suggestion;
+    if (mode === 'ws-room')
+      return teamAction('room', id, { title: v.title, people: new FormData(f).getAll('recipient') });
+    if (mode === 'ws-close-room') return teamAction('closeRoom', id);
+    if (mode === 'ws-config') {
+      f.elements.apiKey && (f.elements.apiKey.value = '');
+      return applyAI({
+        action: 'configure',
+        provider: id,
+        model: v.model.trim(),
+        limit: Number(v.limit),
+        key: v.apiKey?.trim() || '',
+      });
+    }
+    if (mode === 'ws-remove') return applyAI({ action: 'remove', provider: id });
+    if (mode === 'ws-propose') return suggest();
+    if (mode === 'ws-use') {
+      edit(ui.current.data.items.find((i) => i.id === id));
+      sheet.querySelector('[name=title]').value = v.suggestion;
       return;
     }
-    if(mode==='ws-compose')return previewTeam(id,v);
-    if(mode==='ws-send')return teamAction('send',draft.id,draft);
-    if(mode==='ws-disable')return teamAction('intake','',{enabled:false});
-    if(mode==='ws-withdraw')return teamAction('withdraw',id);
-    if(mode==='ws-counter'||mode==='ws-reassign')return teamAction(mode.slice(3),id,v);
-    if(mode==='ws-file'){
-      const p=board.items.find(i=>i.id===id);
-      const store=ui.current.store, version=board.version, ref='team:'+id;
-      await commit(d=>{
-        if(d.items.some(i=>i.external===ref))return;
-        const n=D.capture(d,p.title,destinationId(d,v));
-        n.external=ref;
-        n.source='Team request';
-      },'Saved privately.','inbox');
-      if(ui.current.store===store&&ui.current.data.items.some(i=>i.external===ref)){
-        try{await store.team({action:'filed',id,version});}
-        catch{if(ui.current.store===store)flash('Saved privately. Refresh the board to dismiss the request.');}
+    if (mode === 'ws-compose') return previewTeam(id, v);
+    if (mode === 'ws-send') return teamAction('send', draft.id, draft);
+    if (mode === 'ws-disable') return teamAction('intake', '', { enabled: false });
+    if (mode === 'ws-withdraw') return teamAction('withdraw', id);
+    if (mode === 'ws-counter' || mode === 'ws-reassign') return teamAction(mode.slice(3), id, v);
+    if (mode === 'ws-file') {
+      const p = board.items.find((i) => i.id === id);
+      const store = ui.current.store,
+        version = board.version,
+        ref = 'team:' + id;
+      await commit(
+        (d) => {
+          if (d.items.some((i) => i.external === ref)) return;
+          const n = D.capture(d, p.title, destinationId(d, v));
+          n.external = ref;
+          n.source = 'Team request';
+        },
+        'Saved privately.',
+        'inbox',
+      );
+      if (ui.current.store === store && ui.current.data.items.some((i) => i.external === ref)) {
+        try {
+          await store.team({ action: 'filed', id, version });
+          if (ui.current.store === store) commitments();
+        } catch {
+          if (ui.current.store === store) flash('Saved privately. Refresh the board to dismiss the request.');
+        }
       }
     }
   }
-  return {clear,click,submit,options,teamCard};
+  return { clear, click, submit, options, teamCard, commitments };
 };

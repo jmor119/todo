@@ -229,3 +229,57 @@ func TestVoiceNote(t *testing.T) {
 		t.Fatal("audio remains")
 	}
 }
+func TestSharedSpaceGrantHistory(t *testing.T) {
+	p := newPilot(t)
+	p.join("eve")
+	board := func(who string) obj { return p.call(who, "team", nil, 200) }
+	owner := board("owner")
+	bob := board("bob")
+	eve := board("eve")
+	change := obj{"action": "room", "people": []any{bob["me"]}, "title": "Studio", "version": owner["version"]}
+	p.call("bob", "team", change, 403)
+	p.call("owner", "team", change, 200)
+	if len(board("eve")["rooms"].([]any)) != 0 {
+		t.Fatal("private space leaked")
+	}
+	room := board("bob")["rooms"].([]any)[0].(map[string]any)["id"].(string)
+	post := obj{"action": "send", "kind": "share", "to": "space:" + room, "title": "Update", "id": newID(), "version": board("eve")["version"]}
+	p.call("eve", "team", post, 403)
+	p.call("owner", "team", post, 200)
+	if len(board("bob")["items"].([]any)) != 1 {
+		t.Fatal("post missing")
+	}
+	change["id"] = room
+	change["people"] = []any{eve["me"]}
+	change["version"] = board("owner")["version"]
+	p.call("owner", "team", change, 200)
+	for _, u := range []string{"bob", "eve"} {
+		if len(board(u)["items"].([]any)) != 0 {
+			t.Fatal("space grant escaped")
+		}
+	}
+}
+func TestCategoryProjectionIsAtomic(t *testing.T) {
+	p := newPilot(t)
+	p.join("eve")
+	board := func(who string) obj { return p.call(who, "team", nil, 200) }
+	id := newID()
+	q := obj{"action": "send", "to": board("bob")["me"], "kind": "share", "label": "Design", "title": "First reviewed title", "status": "Done", "date": "2027-01-11", "id": id, "version": board("owner")["version"], "extras": []obj{{"id": id, "title": "Collision"}}}
+	p.call("owner", "team", q, 409)
+	if len(board("bob")["items"].([]any)) != 0 {
+		t.Fatal("partial share")
+	}
+	q["extras"] = []obj{{"id": newID(), "title": "Second reviewed title"}}
+	p.call("owner", "team", q, 200)
+	rows := board("bob")["items"].([]any)
+	if len(rows) != 2 || len(board("eve")["items"].([]any)) != 0 {
+		t.Fatal("unexpected audience")
+	}
+	for _, r := range rows {
+		x := r.(map[string]any)
+		if x["label"] != "Design" || x["id"] != id && (x["date"] != nil || x["status"] != nil) {
+			t.Fatal("unapproved fields")
+		}
+	}
+	p.call("owner", "team", q, 409)
+}
