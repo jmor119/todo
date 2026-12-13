@@ -768,7 +768,7 @@
       card(
         'Account',
         '<p>Your email is verified. Sign out before leaving this device.</p><div class="inline bottom-action">' +
-          accountButton() +
+          accountButton(true) +
           '</div>',
       ) +
       '</div><div class="stack">' +
@@ -862,7 +862,8 @@
         return renderList();
     }
   }
-  function accountButton() {
+  function accountButton(expanded = false) {
+    if (!expanded) return act('reloadCloud', 'Refresh', 'review') + act('logout', 'Sign out', 'lock');
     return (
       act('reloadCloud', 'Refresh', 'review') +
       act('resetAccount', 'Send password reset', 'lock') +
