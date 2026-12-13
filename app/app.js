@@ -1537,6 +1537,35 @@
     wipe();
     showLogin('email', hint);
   }
+  function googleOption(area) {
+    // Do not await network or SDK startup inside the button's click handler.
+    LoopsAuth.prepareSocial()
+      .then((ready) => {
+        if (!area.isConnected) return;
+        if (!ready) {
+          area.remove();
+          return;
+        }
+        area.innerHTML =
+          act(
+            'social',
+            `<svg aria-hidden="true" viewBox="0 0 18 18">
+        <path fill="#4285F4" d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.482h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.909c1.702-1.567 2.683-3.875 2.683-6.615Z"/>
+        <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.957-2.18l-2.909-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A9 9 0 0 0 9 18Z"/>
+        <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A9 9 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332Z"/>
+        <path fill="#EA4335" d="M9 3.58c1.321 0 2.507.454 3.44 1.345l2.581-2.582C13.463.892 11.426 0 9 0A9 9 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58Z"/>
+      </svg>Continue with Google`,
+            '',
+            'google',
+            'google.com',
+          ) + '<span>or use email</span>';
+        area.querySelector('button').disabled = saving;
+      })
+      .catch(() => {
+        if (area.isConnected)
+          area.textContent = 'Google sign-in couldn’t load. Reload to retry or use email.';
+      });
+  }
   function showLogin(mode = 'email', hint = '') {
     const title = {
       email: 'Sign in',
@@ -1557,17 +1586,19 @@
     <form id="signin" data-mode="${mode}">
      <h1>${title}</h1><p>${description}</p>
      <p role="status" id="authNotice">${esc(hint)}</p>
+     ${!LoopsAuth.native && (creating || mode === 'email') ? '<div id="social" aria-live="polite"></div>' : ''}
      ${field('Email', 'email', '', 'type="email" autocomplete="username" required maxlength="254"')}
      ${mode === 'reset' ? '' : field('Password', 'password', '', creating ? 'required type="password" minlength="15" maxlength="128" autocomplete="new-password"' : 'required type="password" autocomplete="current-password"')}
      ${creating ? field('Confirm password', 'confirm', '', 'required type="password" autocomplete="new-password"') : ''}
      ${creating ? '<label class="check"><input type="checkbox" name="acceptTerms" required>I agree to the pilot terms and have read the privacy notice.</label>' : ''}
      <button type="submit" class="primary">${title}${icon('arrow')}</button>
      <div class="login-links">${mode === 'email' ? act('authMode', 'Create account', '', 'link', 'signup') + act('authMode', 'Reset password', '', 'link', 'reset') + act('authMode', 'Resend verification', '', 'link', 'verify') : act('authMode', 'Back to sign in', '', 'link', 'email')}</div>
-     ${!LoopsAuth.native && ['signup', 'email'].includes(mode) ? '<div id="social" class="inline">' + act('providers', 'Google sign-in', '', 'link') + '</div>' : ''}
      <small>Free for a limited time. Signing up means accepting the <a href="./terms.html" ${LoopsAuth.native ? '' : 'target="_blank" rel="noopener"'} >terms</a>. See <a href="./privacy.html" ${LoopsAuth.native ? '' : 'target="_blank" rel="noopener"'} >privacy</a> and <a href="./delete-account.html" ${LoopsAuth.native ? '' : 'target="_blank" rel="noopener"'} >account deletion</a>.</small>
      ${hosted ? '<a class="link" href="/about.html">About and help</a>' : ''}
      <small>${icon('lock')}${LoopsAuth.local ? 'Local server · Firebase test accounts' : 'Your email must be verified to open your lists.'}</small>
     </form></main>`;
+    const area = $('#social');
+    if (area) googleOption(area);
   }
   async function openTenant(id, where = 'today') {
     const instance = ++generation;
@@ -1612,7 +1643,8 @@
     form.querySelectorAll('button').forEach((b) => (b.disabled = true));
     try {
       if (method === 'signup' && !v.acceptTerms) throw Error('Read and accept the pilot terms to register.');
-      if (method === 'signup' && v.password !== v.confirm) throw Error('The passwords do not match.');
+      if (!provider && method === 'signup' && v.password !== v.confirm)
+        throw Error('The passwords do not match.');
       const user = provider
         ? await LoopsAuth.social(provider)
         : await LoopsAuth.login(method, v.email.trim(), v.password);
@@ -1909,21 +1941,6 @@
   async function click(b) {
     if (b.dataset.action === 'logout') return signOut();
     if (!saving && !data && b.dataset.action === 'social') return signIn($('#signin'), b.dataset.id);
-    if (!saving && !data && b.dataset.action === 'providers') {
-      b.disabled = true;
-      const area = $('#social'),
-        status = $('#authNotice');
-      status.textContent = 'Checking sign-in options…';
-      try {
-        const providers = await LoopsAuth.prepareSocial();
-        status.textContent = '';
-        area.innerHTML = providers.map((p) => act('social', 'Continue with Google', '', 'soft', p)).join('');
-      } catch (e) {
-        status.textContent = e.message;
-        b.disabled = false;
-      }
-      return;
-    }
     if (!saving && !data && b.dataset.action === 'authMode') return showLogin(b.dataset.id);
     if (saving || !data) return;
     const action = b.dataset.action,

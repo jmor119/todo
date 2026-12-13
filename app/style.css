@@ -697,6 +697,44 @@ footer {
   min-height: 48px;
   margin-top: 8px;
 }
+.gate #social {
+  margin: 18px 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.gate #social:empty {
+  display: none;
+}
+.gate button.google {
+  width: 100%;
+  min-height: 46px;
+  border-color: #747775;
+  color: #1f1f1f;
+  background: white;
+  font: 500 14px/20px Roboto, 'Segoe UI', sans-serif;
+  gap: 12px;
+}
+.gate button.google:hover {
+  background: #f5f8ff;
+}
+.gate button.google svg {
+  stroke: none;
+  width: 18px;
+  height: 18px;
+}
+.gate #social span {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 16px;
+}
+.gate #social span::before,
+.gate #social span::after {
+  content: '';
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
 .gate .login-links {
   display: flex;
   flex-wrap: wrap;

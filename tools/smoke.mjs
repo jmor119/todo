@@ -21,6 +21,7 @@ for (let n = 0; ; n++) {
     const client = await (await check('/api/v1/client')).json();
     assert.equal(client.projectId, project);
     assert.ok(typeof client.apiKey === 'string' && client.apiKey.length > 0);
+    assert.equal(client.social, 'google.com', 'Google sign-in must be configured for both hosted releases');
     await check('/api/v1/tenants', 401);
     const denial = await check('/api/v1/list', 401);
     assert.match(denial.headers.get('Cache-Control') || '', /no-store/);

@@ -338,7 +338,7 @@ func (s service) rpc(ctx context.Context, w http.ResponseWriter, r *http.Request
 		if !slices.Contains(versions, protocol) {
 			protocol = versions[0]
 		}
-		base["result"] = obj{"protocolVersion": protocol, "capabilities": obj{"tools": obj{}}, "serverInfo": obj{"name": "takkie", "version": "0.3.1"}}
+		base["result"] = obj{"protocolVersion": protocol, "capabilities": obj{"tools": obj{}}, "serverInfo": obj{"name": "takkie", "version": "0.3.2"}}
 	case "ping":
 		base["result"] = obj{}
 	case "tools/list":

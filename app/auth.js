@@ -11,8 +11,7 @@
       : 'todo-c739d';
   const base = native ? 'https://' + project + '.web.app' : '';
   async function config() {
-    if (!local && location.protocol !== 'https:')
-      throw Error('Open Takkie from its secure app address.');
+    if (!local && location.protocol !== 'https:') throw Error('Open Takkie from its secure app address.');
     const response = await fetch(base + '/api/v1/client', {
       cache: 'no-store',
       redirect: 'error',
@@ -69,7 +68,7 @@
     }
     return { email: user.email, getIdToken: async () => token };
   }
-  // Load the hosted web OAuth SDK only after a user asks for a social provider.
+  // Prepare the configured web provider before a click. Browsers require popup creation during user activation.
   let sdk, socialAuth;
   const integrity = {
     app: 'sha384-vUeQRrZnYEGSJG28QTRheyEPzsOvJZ7eZtcwAXRYwqdXxbds3zzelpA5IkfJst4T',
@@ -87,32 +86,36 @@
     });
   }
   async function prepareSocial() {
-    const cfg = await config();
-    const enabled = ['google.com'].filter((p) => cfg.social?.split(',').includes(p));
-    if (native || !enabled.length)
-      throw Error(
-        'Google sign-in needs an administrator to configure this project. Email sign-in is available.',
-      );
-    sdk ||= (async () => {
-      await script('app');
-      await script('auth');
-      const app = root.firebase.initializeApp(
-        {
-          apiKey: cfg.apiKey,
-          projectId: project,
-          appId: cfg.appId,
-          authDomain: project + '.firebaseapp.com',
-        },
-        'loops-session',
-      );
+    if (native) return false;
+    if (sdk) return sdk;
+    sdk = (async () => {
+      const cfg = await config();
+      if (!cfg.social?.split(',').includes('google.com')) return false;
+      if (!root.firebase) await script('app');
+      if (!root.firebase.auth) await script('auth');
+      const app =
+        root.firebase.apps.find((a) => a.name === 'loops-session') ||
+        root.firebase.initializeApp(
+          {
+            apiKey: cfg.apiKey,
+            projectId: project,
+            appId: cfg.appId,
+            authDomain: project + '.firebaseapp.com',
+          },
+          'loops-session',
+        );
       socialAuth = app.auth();
       await socialAuth.setPersistence(root.firebase.auth.Auth.Persistence.NONE);
-    })();
-    await sdk;
-    return enabled;
+      return true;
+    })().catch((error) => {
+      sdk = undefined;
+      socialAuth = undefined;
+      throw error;
+    });
+    return sdk;
   }
   async function social(provider) {
-    if (!socialAuth || !['google.com'].includes(provider)) throw Error('Choose a sign-in provider.');
+    if (!socialAuth || provider !== 'google.com') throw Error('Reload to try Google sign-in again.');
     const p = new root.firebase.auth.GoogleAuthProvider();
     p.setCustomParameters({ prompt: 'select_account' });
     try {
@@ -120,8 +123,14 @@
       if (!user.email || !user.emailVerified) throw Error();
       const token = await user.getIdToken();
       return { email: user.email, getIdToken: async () => token };
-    } catch {
-      throw Error('Sign-in did not finish. Use a verified email, or sign in with your existing method.');
+    } catch (e) {
+      if (e.code === 'auth/popup-blocked')
+        throw Error('Allow pop-ups for this site, then choose Continue with Google again.');
+      if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code))
+        throw Error('Google sign-in was cancelled. You can try again.');
+      if (e.code === 'auth/account-exists-with-different-credential')
+        throw Error('This email already has a different sign-in method. Sign in with that method.');
+      throw Error('Google sign-in did not finish. Try again or sign in with your verified email.');
     } finally {
       await socialAuth.signOut();
     }

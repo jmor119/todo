@@ -74,10 +74,7 @@ jobs:
             [[ "$OAUTH_VERSION" =~ ^[1-9][0-9]*$ ]]
             secrets+=",LOOPS_OAUTH_CONFIG=LOOPS_OAUTH_CONFIG:$OAUTH_VERSION"
           fi
-          case "$SOCIAL_PROVIDERS" in
-            ""|google.com|microsoft.com|google.com,microsoft.com) ;;
-            *) exit 1 ;;
-          esac
+          test "$SOCIAL_PROVIDERS" = 'google.com' || { echo 'Configure the Google sign-in provider before deployment.'; exit 1; }
           gcloud run deploy loops-api --project "$PROJECT" --region "$REGION" --image "$image@$digest" \
             --service-account "$RUNTIME" --allow-unauthenticated --cpu 1 --memory 512Mi --concurrency 8 \
             --min-instances 0 --max-instances 2 --timeout 30s \
@@ -88,3 +85,24 @@ jobs:
         run: |
           firebase deploy --project "$PROJECT" --only firestore:rules,hosting --non-interactive
           node tools/smoke.mjs "$PROJECT"
+
+  google_login:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install playwright install chromium
+      - name: Verify Google login opens and cancels without an account
+        env:
+          SITE: ${{ inputs.environment == 'test' && 'todo-test-3e90b' || 'todo-c739d' }}
+        run: node tools/google-popup.mjs "$SITE"

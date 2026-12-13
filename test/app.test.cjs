@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 const key = 'closing-the-loops.v1';
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-async function open(t, saved = null, signedOut = false) {
+async function open(t, saved = null, signedOut = false, google = false) {
   const dom = new JSDOM(fs.readFileSync('app/index.html', 'utf8'), {
     url: 'http://localhost/',
     runScripts: 'outside-only',
@@ -35,6 +35,39 @@ async function open(t, saved = null, signedOut = false) {
     calls: [],
     tenants: [{ id: 'personal', name: 'Personal', role: 'private' }],
   };
+  if (google) {
+    const auth = {
+      async setPersistence(value) {
+        assert.equal(value, 'memory');
+      },
+      async signInWithPopup(provider) {
+        assert.equal(provider.parameters.prompt, 'select_account');
+        fixture.popups = (fixture.popups || 0) + 1;
+        if (fixture.popupError) throw { code: fixture.popupError };
+        return {
+          user: { email: 'social@example.test', emailVerified: true, getIdToken: async () => 'fake-session' },
+        };
+      },
+      async signOut() {
+        fixture.released = true;
+      },
+    };
+    w.firebase = {
+      apps: [],
+      initializeApp(opts) {
+        assert.equal(opts.authDomain, 'todo-test-3e90b.firebaseapp.com');
+        return { auth: () => auth };
+      },
+      auth: {
+        Auth: { Persistence: { NONE: 'memory' } },
+        GoogleAuthProvider: class {
+          setCustomParameters(params) {
+            this.parameters = params;
+          }
+        },
+      },
+    };
+  }
   const email = 'test@example.test';
   const lists = { personal: saved };
   const org = { name: 'Studio', role: 'owner', id: 'b'.repeat(32) };
@@ -42,7 +75,12 @@ async function open(t, saved = null, signedOut = false) {
   w.fetch = async (url, req) => {
     fixture.calls.push(url);
     const body = JSON.parse(req.body || '{}');
-    if (url === '/api/v1/client') return Response.json({ projectId: 'todo-test-3e90b', apiKey: 'fixture' });
+    if (url === '/api/v1/client')
+      return Response.json({
+        projectId: 'todo-test-3e90b',
+        apiKey: 'fixture',
+        social: google ? 'google.com' : '',
+      });
     if (url.startsWith('https://identitytoolkit.googleapis.com/'))
       return Response.json(
         url.includes(':lookup')
@@ -339,7 +377,7 @@ test('cloud storage sends the authenticated token and only updates version after
 
 test('requires verification before reading a list, ignores old device data, clears the session on exit', async (t) => {
   const a = await open(t, null, true);
-  assert.equal(a.fixture.calls.length, 0);
+  assert.deepEqual(a.fixture.calls, ['/api/v1/client']);
   assert.equal(a.d.querySelector('aside'), null);
   a.fixture.verified = false;
   await a.login();
@@ -557,20 +595,43 @@ test('one account source can be mapped to two private spaces without duplicate c
   assert.equal(d.items[0].space, d.spaces[0].id);
   assert.deepEqual(d.items[0].also, [d.spaces[1].id]);
 });
-test('social provider availability is separate from authorising task sources', async (t) => {
+test('unconfigured Google login is omitted, leaving email and password available', async (t) => {
   const a = await open(t, null, true);
-  await a.click('Google sign-in');
-  a.has('Google sign-in needs an administrator');
+  assert.equal(a.d.querySelector('[data-action=social]'), null);
   assert.equal(a.d.querySelector('aside'), null);
-  a.w.LoopsAuth.prepareSocial = async () => ['google.com'];
-  a.w.LoopsAuth.social = async (p) => {
-    assert.equal(p, 'google.com');
-    return { email: 'social@example.test', getIdToken: async () => 'fake-session' };
-  };
-  await a.click('Google sign-in');
+  await a.login();
+  a.has('Capture');
+});
+test('one direct Google popup, recovery after cancellation and no mail authorisation', async (t) => {
+  const a = await open(t, null, true, true);
+  assert.equal(a.d.querySelectorAll('[data-action=social]').length, 1);
+  assert.equal(a.fixture.popups, undefined);
+  a.fixture.popupError = 'auth/popup-closed-by-user';
+  const click = a.click('Continue with Google');
+  assert.equal(a.fixture.popups, 1);
+  await click;
+  a.has('Google sign-in was cancelled');
+  assert(!a.fixture.calls.includes('/api/v1/tenants'));
+  a.fixture.popupError = 'auth/popup-blocked';
+  await a.click('Continue with Google');
+  a.has('Allow pop-ups');
+  a.fixture.popupError = '';
   await a.click('Continue with Google');
   a.has('Capture');
+  assert.equal(a.fixture.released, true);
   assert(!a.fixture.calls.includes('/api/v1/connections'));
+  assert(!a.fixture.calls.some((x) => x.includes('signInWithPassword')));
+});
+test('Google signup requires terms and never requires a Takkie password', async (t) => {
+  const a = await open(t, null, true, true);
+  await a.click('Create account');
+  await a.click('Continue with Google');
+  a.has('Read and accept the pilot terms');
+  assert.equal(a.fixture.popups, undefined);
+  a.field('acceptTerms').checked = true;
+  await a.click('Continue with Google');
+  assert.equal(a.fixture.popups, 1);
+  a.has('Capture');
 });
 test('agendas group talking points by person and preserve the date', async (t) => {
   const a = await open(t);

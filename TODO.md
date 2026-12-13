@@ -36,7 +36,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S02, S33, S36. Implement reset from Settings and invalidate earlier sign-ins and paired clients across a service. Verify the cutoff and subsequent sign-in in automated tests.
 - [x] S33. Offer per-field resolution of compatible edits to one item. Reject simultaneous workflow changes, changes to linked records and scheduling conflicts.
 - [x] S02, S36. Require a recent Firebase session for deletion. Check ownership and purge private records and membership access.
-- [ ] S02, S36. Activate Google web sign-in using separate OAuth clients and verify live consent. Hosted deletion passed using disposable identities on test and production.
+- [x] S02, S36. Configure Firebase-managed Google login independently in test and production. Verify authorisation URLs and hosted account deletion.
+- [ ] Verify sign-in completion with a real Google account, including a returning user. The automated browser check stops before selecting an account.
 - [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
 - [x] S27–30. Named shared spaces with explicit members, separate manual and import privacy prompts, and batch category updates with per-item titles. Verify changes to membership and atomic submission.
 - [x] S29–30. Rename the organisation, withdraw a pending invite, offer or decline ownership, transfer administration on acceptance and allow members to leave. Verify revoked access with Go tests.

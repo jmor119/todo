@@ -21,7 +21,7 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts. To try the packaged Windows client against the running local server, run `Takkie.exe --local` from its extracted directory. The test profile is separate from production.
+Open [the local app](http://127.0.0.1:4173/). On the hosted web app, choose **Continue with Google** to open Google’s account chooser. This grants no mailbox or calendar access. For email sign-in choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts. To try the packaged Windows client against the running local server, run `Takkie.exe --local` from its extracted directory. The test profile is separate from production.
 
 In **Settings → Account**, send a password reset, sign out everywhere or delete your hosted account. Deletion requires a recent login. Transfer ownership of any team with other members first. A global sign-out ends all active sessions and assistant access for this identity on this service. Open clients recheck when focused and periodically while visible. The local pilot and each hosted project are separate.
 
