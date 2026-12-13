@@ -46,16 +46,20 @@ Check that the test environment permits only main and version tags. Production r
 
 The app requests Firebase verification and reset links. [Identity Platform SMTP settings](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config) belong to each TODO project. `node tools/configure-mail.mjs <project-id> --status` reads the configuration and prints only a summary. Set `GOOGLE_APPLICATION_CREDENTIALS` to the matching external service account file for this command. Use `--brand` for the verification, password reset and change templates. This preserves the relay.
 
-For [Resend SMTP](https://resend.com/docs/send-with-smtp), use the [mail provisioning helper](../tools/mail_secrets.py) with Python 3.10+, Node 22, the Google Cloud CLI and GitHub CLI. Sign in to the account with permission to access the existing sender's `SMTP_PASSWORD`, administer the two target secret stores and edit Firebase Auth. The GitHub CLI needs repository admin access for the two protected environments. Keep both accounts on a trusted workstation.
+For [Resend SMTP](https://resend.com/docs/send-with-smtp), store one dedicated TODO key in a private text file outside the repository. Use the [mail provisioning helper](../tools/mail_secrets.py) with Python 3.10+ and the Google Cloud CLI on a trusted workstation. Sign in to gcloud with permission to enable Secret Manager and create and verify secrets in the two TODO projects. The helper never looks up another project's sender key.
+
+When Firebase and GitHub are already configured, run the following commands to check the project IDs and numbers, then fill in missing Secret Manager entries. Replace `KEY_FILE` with the path to the file. Omit `--account ADMIN_EMAIL` to use the active account.
 
 ```sh
-python tools/mail_secrets.py --source-project SOURCE_PROJECT_ID --account ADMIN_EMAIL
-python tools/mail_secrets.py --source-project SOURCE_PROJECT_ID --account ADMIN_EMAIL --apply
+python tools/mail_secrets.py --key-file "KEY_FILE" --account ADMIN_EMAIL --secret-manager-only
+python tools/mail_secrets.py --key-file "KEY_FILE" --account ADMIN_EMAIL --secret-manager-only --apply
 ```
 
-The first command checks project numbers, environment protections and secret metadata. The second reads one existing sender key from Secret Manager without changing the source project. It processes test before production, enables Secret Manager where needed, and creates `SMTP_PASSWORD` in each target project and its matching GitHub environment. It reads back the Google version, checks GitHub metadata and configures the Firebase email relay over TLS on port 465 with `no-reply@fiercespeed.nz`. It invokes the Firebase API with a short-lived gcloud token. Neither the sender key nor the token is a command-line argument. The build and deployment jobs do not use the mail secret.
+The preview leaves the key file unopened. Applying enables Secret Manager where needed, checks both stores for conflicting values before adding versions, creates missing `SMTP_PASSWORD` entries and compares each stored value with the file in memory. If an existing key differs, stop and plan an explicit rotation. With `--secret-manager-only`, the helper makes no GitHub or Firebase calls.
 
-Existing GitHub secrets are preserved. GitHub does not expose their values for comparison. A conflicting Google secret stops the operation. A partial failure can leave completed steps in place, so review the reported stage and rerun after fixing access. Never print a key, send it in chat or put it in a build. This setup neither links billing nor sends messages. Check delivery and verification and reset links with an authorised mailbox separately.
+For a full setup, also install Node 22 and GitHub CLI. Sign in with repository admin access and ensure the gcloud account can edit Firebase Auth. Omit `--secret-manager-only` from both commands. The preview also checks GitHub environment protections and secret metadata. Applying creates missing environment secrets and configures Firebase Auth in test and production to send from `no-reply@fiercespeed.nz` over TLS on port 465. Existing GitHub secrets are preserved. GitHub does not expose their values for comparison.
+
+The helper passes the key and short-lived Firebase access token through standard input. Build and deployment jobs do not use the mail secret. A partial failure can leave completed steps in place, so check the reported stage and rerun after fixing access. Setup does not link billing or send email. Test delivery and both verification and password reset links separately with an authorised mailbox.
 
 ## CI, Play and rollback
 

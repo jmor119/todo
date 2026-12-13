@@ -22,8 +22,10 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Register test and production Firebase web clients. Enforce the password policy and email privacy, disable anonymous sign-in and set branded account email sender names.
 - [x] Isolate personal and organisation lists by verified identity and current membership. Include organisation creation, owner management, single-use invitations, joining and removal.
 - [x] Prepare the project-scoped Resend SMTP configuration helper and test it with synthetic credentials.
-- [x] Add a gcloud and GitHub CLI mail setup command and five automated tests for permissions, source isolation, idempotency, key validation and collision handling.
-- [ ] Complete live provisioning from an authorised gcloud terminal. Verify GitHub secret metadata, both Secret Manager versions, Firebase relay settings and email delivery.
+- [x] Support reading a dedicated key from outside the repository and updating only Secret Manager. Cover project checks, repeat runs, invalid input and conflicting keys in nine automated tests.
+- [x] Verify Resend SMTP authentication over TLS, configure both Firebase Auth projects and confirm branded relay settings and protected GitHub environment secret metadata for test and production.
+- [ ] Store and verify both Google Secret Manager versions using the [gcloud setup](docs/RELEASE.md#account-email).
+- [ ] Confirm delivery and test both verification and reset links with an authorised mailbox.
 - [x] Implement private email subject capture, one-off iCalendar import and in-browser dictation with consent.
 - [x] Read assigned Go board tasks through a command-line importer, with scope, schema, pagination and duplicate tests using synthetic records.
 - [x] Implement six local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.
@@ -79,4 +81,5 @@ A check means implemented and verified at the level stated. Open items include r
 | Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. Interactive launch remains unverified |
 | Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |
 | API | Go vet, API tests, GitHub race checks and container build passed. The built sign-in form opened a temporary verified Firebase account against the development API. Unrelated organisation access returned 403. After disabling that user the API returned 401. Removed the test account |
-| Automation | Workflow syntax checked with actionlint. GitHub environments configured. Firebase Auth configured. Resend activation, hosted data, web publishing and Play deployments pending |
+| Account email | Resend accepted SMTP authentication. Both Firebase projects use the branded relay. Both GitHub environments contain the mail secret. Secret Manager verification and delivery tests pending |
+| Automation | Workflow syntax checked with actionlint. GitHub environments and Firebase Auth configured. Hosted data, web publishing and Play deployments pending |

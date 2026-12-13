@@ -1,4 +1,4 @@
-"""Copy one already-issued Resend key to the two app environments using gcloud and gh."""
+"""Provision the TODO environments from a dedicated Resend key file."""
 import argparse
 import hmac
 import json
@@ -45,9 +45,19 @@ def command(tool, *args, payload=None):
     return proc.stdout.strip()
 
 
-def setup(source, account=None, apply=False, run=command):
-    if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", source):
-        raise SystemExit("Supply the existing mail project's ID.")
+def read_key(path):
+    try:
+        raw = Path(path).read_bytes()
+        encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        key = raw.decode(encoding).strip().encode("ascii")
+    except (OSError, UnicodeError):
+        raise SystemExit("Cannot read the Resend key file. Check its path and encoding.") from None
+    if not re.fullmatch(rb"re_[a-zA-Z0-9_-]{16,}", key):
+        raise SystemExit("Expected a file containing a single usable Resend key.")
+    return key
+
+
+def setup(key_file, account=None, apply=False, run=command, *, secret_manager_only=False):
     if account and not re.fullmatch(r"[\w.+-]+@[\w.-]+", account, flags=re.ASCII):
         raise SystemExit("Invalid Google account name.")
     account_args = [f"--account={account}"] if account else []
@@ -66,49 +76,58 @@ def setup(source, account=None, apply=False, run=command):
         rows = json.loads(gh(env, "list", "--json", "name"))
         return any(row["name"] == SECRET for row in rows)
 
-    # Preflight both targets and the repository before reading private material.
+    # Verify both targets before reading any credentials or changing either project.
     plan = []
     for env, (project, number) in TARGETS.items():
         print(f"Checking {env} ({project})", flush=True)
-        if project == source:
-            raise SystemExit("The source project must be separate from the two targets.")
         info = json.loads(cloud(project, "projects", "describe", project, "--format=json"))
         if str(info["projectNumber"]) != number or info["projectId"] != project:
             raise SystemExit("Unexpected Google Cloud project.")
         services = json.loads(cloud(project, "services", "list", "--enabled",
                                     "--filter=config.name=" + API, "--format=json"))
         enabled = any(item["config"]["name"] == API for item in services)
+        print(f"{env} | Secret Manager enabled = {enabled}")
         plan.append((env, project, enabled))
-    repo = json.loads(run("gh", "api", "repos/" + REPO))
-    if str(repo["id"]) != REPO_ID or not repo["permissions"]["admin"]:
-        raise SystemExit("Repository admin access is required.")
-    for env, project, enabled in plan:
-        policy = json.loads(run("gh", "api", f"repos/{REPO}/environments/{env}"))
-        if not policy.get("deployment_branch_policy", {}).get("custom_branch_policies"):
-            raise SystemExit("Expected deployment restrictions are missing.")
-        if env == "production" and not any(r["type"] == "required_reviewers" for r in policy["protection_rules"]):
-            raise SystemExit("Production reviewer protection is missing.")
-        print(f"{env} | Secret Manager enabled = {enabled} | GitHub secret exists = {present(env)}")
+    if not secret_manager_only:
+        repo = json.loads(run("gh", "api", "repos/" + REPO))
+        if str(repo["id"]) != REPO_ID or not repo["permissions"]["admin"]:
+            raise SystemExit("Repository admin access is required.")
+        for env in TARGETS:
+            policy = json.loads(run("gh", "api", f"repos/{REPO}/environments/{env}"))
+            if not (policy.get("deployment_branch_policy") or {}).get("custom_branch_policies"):
+                raise SystemExit("Expected deployment restrictions are missing.")
+            if env == "production" and not any(r["type"] == "required_reviewers" for r in policy["protection_rules"]):
+                raise SystemExit("Production reviewer protection is missing.")
+            print(f"{env} | GitHub secret exists = {present(env)}")
     if not apply:
         print("Preflight only. No secret payloads read and no changes made.")
         return
 
-    # This is the only call to the source project. No IAM or configuration changes.
-    key = version(source)
-    if not re.fullmatch(rb"re_[a-zA-Z0-9_-]{16,}", key):
-        raise SystemExit("The source does not contain a usable Resend key.")
+    key = read_key(key_file)
+    # Check for a conflict in either existing store before creating a new version.
+    pending = []
     for env, project, enabled in plan:
-        print(f"Configuring {env}", flush=True)
         if not enabled:
             cloud(project, "services", "enable", API)
         secrets = json.loads(cloud(project, "secrets", "list", "--format=json"))
-        if not any(s["name"].endswith("/" + SECRET) for s in secrets):
+        exists = any(s["name"].endswith("/" + SECRET) for s in secrets)
+        if exists and json.loads(cloud(project, "secrets", "versions", "list", SECRET, "--format=json")):
+            if not hmac.compare_digest(version(project), key):
+                raise SystemExit(f"{env} already has a different key. Existing version preserved.")
+        else:
+            pending.append((env, project, exists))
+    for env, project, exists in pending:
+        print(f"Configuring {env}", flush=True)
+        if not exists:
             cloud(project, "secrets", "create", SECRET, "--replication-policy=automatic")
-        versions = json.loads(cloud(project, "secrets", "versions", "list", SECRET, "--format=json"))
-        if not versions:
+        if not json.loads(cloud(project, "secrets", "versions", "list", SECRET, "--format=json")):
             cloud(project, "secrets", "versions", "add", SECRET, "--data-file=-", payload=key)
         if not hmac.compare_digest(version(project), key):
-            raise SystemExit(f"{env} already has a different key. Existing version preserved.")
+            raise SystemExit(f"{env} Secret Manager version does not match the key file.")
+    print("Verified SMTP_PASSWORD in both TODO Secret Manager projects.")
+    if secret_manager_only:
+        return
+    for env, project, _ in plan:
         if not present(env):
             gh(env, "set", SECRET, payload=key)
             if not present(env):
@@ -127,11 +146,12 @@ def setup(source, account=None, apply=False, run=command):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-project", required=True)
+    parser.add_argument("--key-file", required=True, type=Path, help="Path to the TODO Resend key outside this repository.")
+    parser.add_argument("--secret-manager-only", action="store_true", help="Skip GitHub and Firebase configuration.")
     parser.add_argument("--account", help="Use this gcloud account without changing the active one.")
     parser.add_argument("--apply", action="store_true")
     options = parser.parse_args()
     try:
-        setup(options.source_project, options.account, options.apply)
+        setup(options.key_file, options.account, options.apply, secret_manager_only=options.secret_manager_only)
     except (KeyError, ValueError, TypeError, AttributeError):
         sys.exit("Unexpected tool response. No private output shown.")

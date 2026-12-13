@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from mail_secrets import API, REPO_ID, SECRET, TARGETS, setup
@@ -11,15 +12,22 @@ from mail_secrets import API, REPO_ID, SECRET, TARGETS, setup
 
 class MailSetup(unittest.TestCase):
     def setUp(self):
-        self.source = "source-example"
+        self.key_file = Path("synthetic.txt")
         self.key = b"re_" + b"z" * 30
-        self.values = {self.source: self.key}
+        reader = patch.object(Path, "read_bytes", return_value=self.key + b"\r\n")
+        self.read_file = reader.start()
+        self.addCleanup(reader.stop)
+        self.values = {}
+        self.enabled = {TARGETS["test"][0]}
+        self.tools = set()
+        self.projects = dict(TARGETS.values())
         self.github = set()
         self.reads = []
         self.writes = []
         self.protected = True
 
     def cli(self, tool, *args, payload=None):
+        self.tools.add(tool)
         self.assertNotIn(self.key.decode(), " ".join(args))
         if tool == "node":
             config = json.loads(payload)
@@ -44,19 +52,18 @@ class MailSetup(unittest.TestCase):
             return b""
         self.assertEqual(tool, "gcloud")
         p = next(x.split("=")[1] for x in args if x.startswith("--project="))
+        self.assertIn(p, self.projects)
         if args[:4] == ("secrets", "versions", "access", "latest"):
             self.assertIn("--secret=" + SECRET, args)
             self.reads.append(p)
             return self.values[p]
-        self.assertNotEqual(p, self.source)
-        projects = dict(TARGETS.values())
-        self.assertIn(p, projects)
         if args[:2] == ("projects", "describe"):
-            return json.dumps({"projectNumber": projects[p], "projectId": p})
+            return json.dumps({"projectNumber": self.projects[p], "projectId": p})
         if args[:2] == ("services", "list"):
-            return json.dumps([{"config": {"name": API}}] if p == TARGETS["test"][0] else [])
+            return json.dumps([{"config": {"name": API}}] if p in self.enabled else [])
         if args[:2] == ("services", "enable"):
             self.assertEqual(args[2], API)
+            self.enabled.add(p)
             self.writes.append(("enable", p))
             return b""
         if args[:2] == ("secrets", "list"):
@@ -75,20 +82,21 @@ class MailSetup(unittest.TestCase):
         self.assertEqual(args[:2], ("auth", "print-access-token"))
         return b"temp"
 
-    def apply(self, enabled=True):
+    def apply(self, enabled=True, only=False):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            setup(self.source, apply=enabled, run=self.cli)
+            setup(self.key_file, apply=enabled, run=self.cli, secret_manager_only=only)
         self.assertNotIn(self.key.decode(), output.getvalue())
 
     def test_preview_never_fetches_payloads_or_writes(self):
         self.apply(False)
+        self.read_file.assert_not_called()
         self.assertFalse(self.reads or self.writes)
 
-    def test_read_only_source_and_repeatable_provisioning(self):
+    def test_repeatable_provisioning(self):
         self.apply()
         self.assertEqual(self.github, set(TARGETS))
-        self.assertEqual(self.reads, [self.source] + [p for p, _ in TARGETS.values()])
+        self.assertEqual(self.reads, list(self.projects))
         self.assertEqual(self.writes[-1], ("relay", TARGETS["production"][0]))
         self.writes.clear()
         self.apply()
@@ -104,10 +112,43 @@ class MailSetup(unittest.TestCase):
         self.protected = False
         with self.assertRaisesRegex(SystemExit, "reviewer"):
             self.apply()
+        self.read_file.assert_not_called()
         self.assertFalse(self.reads or self.writes)
 
     def test_placeholder_cannot_reach_either_environment(self):
-        self.values[self.source] = b"placeholder"
+        self.read_file.return_value = b"placeholder"
         with self.assertRaisesRegex(SystemExit, "usable Resend key"):
             self.apply()
         self.assertFalse(self.writes)
+
+    def test_secret_manager_only_uses_gcloud_and_is_repeatable(self):
+        self.read_file.return_value = (self.key.decode() + "\r\n").encode("utf-16")
+        self.apply(only=True)
+        self.assertEqual(self.values, dict.fromkeys(self.projects, self.key))
+        self.assertEqual(self.reads, list(self.projects))
+        self.assertIn(("enable", TARGETS["production"][0]), self.writes)
+        self.writes.clear()
+        self.apply(only=True)
+        self.assertEqual(self.tools, {"gcloud"})
+        self.assertFalse(self.writes)
+
+    def test_production_conflict_does_not_write_test(self):
+        prod = TARGETS["production"][0]
+        self.enabled.add(prod)
+        self.values[prod] = b"different"
+        with self.assertRaisesRegex(SystemExit, "different key"):
+            self.apply(only=True)
+        self.assertFalse(self.writes)
+
+    def test_wrong_project_number_stops_before_reading_key(self):
+        self.projects[TARGETS["production"][0]] = "123"
+        with self.assertRaisesRegex(SystemExit, "Unexpected Google Cloud project"):
+            self.apply(only=True)
+        self.read_file.assert_not_called()
+        self.assertFalse(self.reads or self.writes)
+
+    def test_multiple_keys_cannot_reach_either_environment(self):
+        self.read_file.return_value = self.key + b"\n" + self.key
+        with self.assertRaisesRegex(SystemExit, "single usable Resend key"):
+            self.apply(only=True)
+        self.assertFalse(self.reads or self.writes)
