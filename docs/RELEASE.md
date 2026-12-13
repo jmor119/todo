@@ -1,0 +1,63 @@
+# Build, verify and release
+
+Use [the delivery checklist](../TODO.md) to record actual outcomes. Keep all test records synthetic. Use dedicated environments. The automated UI suite uses synthetic accounts. Running the app itself requires a working Firebase test account and the public Firebase test web configuration under `private/`.
+
+## Local checks
+
+Use a current Node 22 release (22.18 or later), Go 1.26, Java 21, Android SDK 36, Gradle 8.14.3 and a Windows .NET 8 SDK for the corresponding targets. From the repository root run the steps below.
+
+| Command | Expected evidence |
+| --- | --- |
+| `npm ci --ignore-scripts` | Install the locked test dependencies |
+| `npm run build` | A static bundle in `dist/` containing only approved app assets and an offline worker |
+| `npm start` | Local app at [127.0.0.1:4173](http://127.0.0.1:4173/) |
+| `npm test` | Node domain, DOM interaction, private storage, Go import and MCP tests |
+| `npx playwright install --with-deps chromium` followed by `npm run test:ui` | Desktop and phone-width Chromium, including sign-in after reload and an offline shell with no task data. Playwright starts its own loopback server when needed. On Windows use `npx playwright install chromium` |
+| In `api/`, run `go vet ./...` and `go test -race ./...` | Private API boundary, account separation, invalid payload and stale write tests |
+| `docker build -t loops-api:local api` | Container runs the API tests at build time. Runtime needs Google Cloud project identity and Firestore |
+| `dotnet publish windows/Loops.csproj -c Release -r win-x64 --self-contained true -o build/windows` | Keep the complete directory. Open `ClosingTheLoops.exe` on Windows with the WebView2 runtime installed |
+| `gradle -p android --no-daemon lintDebug assembleDebug bundleRelease` | Debug APK and unsigned release AAB under `android/app/build/outputs/`. CI signs only in the protected Play job |
+| `python tools/check-package.py --windows build/windows` | Verify the executable and compare its app assets to the tested web build. Use `--apk` or `--bundle` with an Android package path for the equivalent check |
+
+Run the web build before native packaging. The native hosts use packaged assets and the production API. They require connectivity and sign-in. Android accepts text shares and supports import and export through the document picker. Test the current system WebView, file permissions, rotation, back navigation, offline restart and upgrade with unsaved work. The Windows profile lives under local application data in `FierceSpeed/ClosingTheLoops/WebView`. Verify signing, upgrade, high DPI, keyboard, screen readers and runtime repair before distribution. Debug binaries are development builds.
+
+## Cloud pilot
+
+The environment IDs are `todo-test-3e90b` and `todo-c739d`. The planned compute region is Sydney. Confirm billing, cost controls, region and data residency before provisioning. The included Firestore rules deny all direct client access. Use dedicated projects and verify existing rules and Hosting targets before enabling the workflow.
+
+1. Verify the Firebase web registration, email/password provider, disabled anonymous provider, email privacy and password policy in each environment. The client requires a verified address. Microsoft and Google login are future integrations. The default Hosting site must serve the expected public configuration at `/__/firebase/init.json` once deployed.
+2. Enable Cloud Run, Artifact Registry, Identity Platform / Firebase Auth and the default Firestore Native database. Create a Docker repository named `loops` in `australia-southeast1`. Exempt the `privateLists.payload` field from indexing. Use a dedicated runtime identity with the required database read/write rights. It obtains access tokens through the Cloud Run metadata service. Keep service account key files out of this repository.
+3. Configure GitHub OIDC for a separate deploy identity in each environment. Restrict federation to the repository, intended ref and protected environment. Grant only the needed permissions for Artifact Registry push, Cloud Run deployment, service identity use, Hosting and Firestore rules. Allow public invocation of the HTTP service only with application authorisation checks in place. Health is public. The list route requires a Firebase ID token.
+4. Create GitHub environments `test` and `production`. In each set variables `FIREBASE_PROJECT`, `FIREBASE_WEB_APP_ID`, `RUNTIME_SERVICE_ACCOUNT`, `WORKLOAD_IDENTITY_PROVIDER` and `DEPLOY_SERVICE_ACCOUNT`. The deploy job resolves the public web configuration from this app ID using short-lived credentials. Ensure the public web key permits the Identity Toolkit lookup. Require production review and restrict production tags. Protect main and the release tag pattern.
+5. Set repository variable `DEPLOY_TEST=true` when the test project is ready. Run the main workflow. Check the published configuration, health endpoint and unauthenticated denial using `node tools/smoke.mjs todo-test-3e90b`. Sign in with two synthetic accounts, create independent lists, refresh the first session and provoke a conflicting update. Confirm the stale write is rejected. Verify sign-out, email reset and account switching manually. Retain redacted evidence.
+6. Set `DEPLOY_PRODUCTION=true` only after test sign-off. A protected `v*` tag builds a candidate once, tests and deploys it to test, then promotes those same web assets and container archive after the production gate. The workflows never deploy from pull requests.
+
+The pilot's `GET /api/v1/list` and `PUT /api/v1/list` require an explicit `X-Loops-Tenant` header with `personal` or an active organisation ID. The API uses one private document per person and membership, a 700 KiB list limit and Firestore update-time preconditions. A new document requires an empty version. A 409 indicates a competing save. Keep the draft, copy unsaved text, refresh and reconcile before retrying. Local development and production lists are independent. Explicit backup and restore replaces the selected list. This is an early private pilot. Test data retention, account deletion, credential revocation, rate limits and incident response before any public launch.
+
+[Firebase Hosting configuration](https://firebase.google.com/docs/hosting/full-config) · [Firebase reserved URLs](https://firebase.google.com/docs/hosting/reserved-urls) · [Cloud Run with Hosting](https://firebase.google.com/docs/hosting/cloud-run) · [Google authentication from GitHub Actions](https://github.com/google-github-actions/auth)
+
+### One-time deployment setup
+
+Run `python tools/provision.py test` or `python tools/provision.py production` for a local plan. The script uses only the two configured project numbers and the numeric GitHub repository and owner IDs. For an approved environment, authenticate the Google Cloud and GitHub CLIs with an administrator account. Supply the public web configuration as `private/<project-id>.json`. Use `--apply` for the selected environment after confirming the region, costs, database and identity names. It requires existing billing, never links billing and does not enable releases. It creates missing infrastructure, applies IAM bindings and sets the GitHub environment variables. Review existing accounts and grants first. Reserve these service accounts and this pool exclusively for this app.
+
+Check that the test environment permits only main and version tags. Production requires a reviewer and only version tags. The [federation trust](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) checks the repository, owner, event, ref, environment and both workflow paths. Keep the runtime identity separate from the deployer. No Firebase Admin SDK key belongs in Actions. Verify that only the intended API has public HTTP invocation, with authentication required by its data handlers. Keep the release gates closed until the test prerequisites pass.
+
+### Account email
+
+The app requests Firebase verification and reset links. [Identity Platform SMTP settings](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config) belong to each TODO project. `node tools/configure-mail.mjs <project-id> --status` reads the configuration and prints only a summary. Set `GOOGLE_APPLICATION_CREDENTIALS` to the matching external service account file for this command. Use `--brand` for the verification, password reset and change templates. This preserves the relay.
+
+To switch to [Resend SMTP](https://resend.com/docs/send-with-smtp), pipe the approved sending key from a secret manager into the same command with `--smtp`. The script uses TLS on port 465 and `no-reply@fiercespeed.nz`. It refuses an unexpected project, placeholder or conflicting relay. Never include the key in arguments, builds, commits, logs or CI. Start with the test project, check the sender and verification and recovery links with an authorised mailbox, then verify production separately. A configuration readback proves settings only. No part of this process deploys a change to any other app.
+
+## CI, Play and rollback
+
+The [CI workflow](../.github/workflows/ci.yml) tests the web app and Go service on pull requests and main, packages web assets into Windows and Android builds and stores artifacts. UI failures retain screenshots and traces for five days. Keep real user data out of tests. The [deployment workflow](../.github/workflows/deploy.yml) consumes those same artifacts. Record the revision, digest, Hosting release, rules version, tests and deployment target.
+
+The optional Play job is off by default. Register the app in Play Console, confirm the provisional application ID `com.fiercespeed.closingtheloops`, complete required store steps and grant a dedicated publisher identity access to internal testing. Configure a protected `play-internal` environment with `LOOPS_KEYSTORE_BASE64`, `LOOPS_KEYSTORE_PASSWORD`, `LOOPS_KEY_ALIAS`, `LOOPS_KEY_PASSWORD` and `PLAY_PUBLISHER_JSON` as secrets. Confirm the workflow run number is an unused, increasing version code. Set `PLAY_INTERNAL=true` only after checking these prerequisites. A release tag signs the built bundle and submits an internal **draft** after test deployment. No automatic production Play rollout is configured.
+
+If a smoke check fails, pause promotions. From Firebase Hosting release history restore the previous known-good release and its pinned Cloud Run revision. Verify Cloud Run traffic separately, direct it to the previous healthy revision if needed and re-run smoke tests. Check Firestore rules against the last reviewed version. Never roll back stored user data blindly. Stop a native rollout, preserve profiles and ship a corrected higher version. Rehearse using a synthetic backup in test before first production release.
+
+## MCP pilot
+
+Run `node tools/mcp.mjs` as a local stdio server from an MCP host. Supply `LOOPS_PROJECT`, a short-lived Firebase ID token through `LOOPS_ID_TOKEN`, and one exact space UUID or `unfiled` through `LOOPS_SPACE_ID`. Set `LOOPS_TENANT_ID` to the organisation ID from Settings to select an organisation. It defaults to `personal`. For development use a test account and a trusted credential provider. Never store tokens in committed client settings. Restart with a fresh token after expiry. The server sends requests to the selected deployed Firebase site and requires a working cloud account.
+
+It supports the [2025-06-18 stdio protocol](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) with `list_items`, `get_item` and `next_action`. Setting `LOOPS_WRITE=true` also exposes `capture`, `clarify` and `change_progress`. Restrict client tool approvals, especially writes. The local process reads the authorised snapshot for the chosen membership and filters before returning results. Scope enforcement for this pilot is in the trusted local process. The account token itself has access to the account. Hosted OAuth, server-enforced per-client scopes, full tool coverage and named-client compatibility tests remain outstanding.

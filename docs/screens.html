@@ -1,0 +1,1250 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Closing the Loops · Screen walkthrough</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#173b36;--muted:#536e68;--green:#105649;--line:#dce6e1;--soft:#eef5f1;--coral:#ff967a}
+body{margin:0;color:var(--ink);background:#e5ece8;font:15px/1.5 Inter,"Segoe UI",Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;max-width:100%}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:white;font-size:14px;font-weight:600;min-height:40px;padding:8px 14px}
+button:hover{background:#e2eee7;color:#163d36}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #dd742d;outline-offset:2px}
+input,select,textarea{background:white;border:1px solid #adbfba;border-radius:9px;padding:10px}
+input,textarea{width:100%}
+select{min-width:0}
+textarea{min-height:95px;resize:vertical}
+label{font-size:14px;font-weight:600;display:grid;gap:6px;margin-bottom:16px}
+svg{width:20px;height:20px;flex:none;vertical-align:middle}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,3vw,38px);font-weight:650;letter-spacing:-1.3px;line-height:1.23}
+h2{font-size:19px;line-height:1.35;letter-spacing:-.35px}
+h3{font-size:16px}
+p{color:var(--muted)}
+small{color:var(--muted);font-size:13px;display:block}
+.caption{font-size:11px;letter-spacing:1.55px;text-transform:uppercase;font-weight:750;color:var(--muted)}
+.row,.bar,.wrap,.brand{display:flex;align-items:center;gap:10px}
+.bar{justify-content:space-between;flex-wrap:wrap}
+.wrap{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.toolbar{max-width:1280px;margin:auto;padding:17px 22px;gap:14px}
+.toolbar button{min-height:34px;font-size:13px;background:transparent;border-color:transparent}
+.toolbar button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #173b3617}
+.toolbar b{font-size:14px}
+.frame{container-type:inline-size;max-width:1240px;margin:0 auto 28px;background:#f7f9f7;border:1px solid #cfdbd5;border-radius:20px;box-shadow:0 12px 42px #193f3512;overflow:clip}
+.frame.phone{max-width:404px;border:6px solid #173b36;border-radius:32px}
+.layout{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:760px}
+nav{background:#103f37;color:#effdf7;padding:27px 16px;display:flex;flex-direction:column;gap:4px}
+.brand{font-size:17px;letter-spacing:-.5px;font-weight:650;gap:9px;padding:0 4px 24px}
+.brand svg{width:29px;height:29px;color:var(--coral)}
+nav button,.bottom button{background:transparent;color:#deeee7;border:0;justify-content:flex-start;text-align:left;font-weight:500;gap:12px;width:100%;overflow-wrap:anywhere}
+nav button:hover,nav button.active,.bottom button.active{background:#2b594e;color:white}
+nav .caption{color:#abcbc1;margin:26px 14px 6px}
+nav .num{color:#173b36;background:#cbe5da;padding:0 7px;border-radius:7px;font-size:12px;margin-left:auto}
+nav .foot{margin-top:auto;padding:20px 12px 0;font-size:13px;color:#bdd6ca}
+main{min-width:0;overflow-wrap:anywhere}
+header{padding:19px 32px;border-bottom:1px solid var(--line);background:#fff}
+header select{border-color:transparent;font-weight:600;font-size:14px;max-width:52%}
+.primary{background:var(--green);border-color:transparent;color:#fff}
+.primary:hover{background:#093e35;color:white}
+.link{padding:4px 2px;background:transparent;border:none;color:var(--green);min-height:36px}
+.content{padding:28px 34px 36px}
+.heading{align-items:flex-end;margin-bottom:22px}
+.heading small{margin-top:5px}
+.heading .caption{margin-bottom:6px}
+.grid{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);gap:20px}
+.stack{display:grid;gap:18px;align-content:start;min-width:0}
+.card{min-width:0;background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 2px 3px #193f3503}
+.card h2+p,.card p+.wrap,.card h2+.wrap,.card .caption+h2,.card p+p{margin-top:10px}
+.item{padding:15px 0;border-bottom:1px solid #e6ede9;gap:12px}
+.item:last-child{padding-bottom:0;border:0}
+.item b{font-size:15px;display:block;font-weight:600}
+.item time{font-size:14px;min-width:49px;font-weight:600;font-variant-numeric:tabular-nums}
+.mark{width:4px;height:37px;background:var(--dot);border-radius:5px;flex:none}
+.dot{display:inline-block;width:10px;height:10px;flex:none;border-radius:4px;background:var(--dot)}
+.chip{background:var(--soft);padding:4px 9px;border-radius:7px;font-size:12px;font-weight:600;color:#255b50}
+.now{margin:15px 0 0;font-size:13px;color:#ad442d;font-weight:650;display:flex;align-items:center;gap:10px}
+.now:after{content:"";flex:1;height:1px;background:#e9a390}
+.feature{background:#124e43;color:white;border:0;position:relative;isolation:isolate;overflow:hidden}
+.feature:after{content:"";width:245px;height:245px;position:absolute;top:-132px;right:-76px;background:repeating-radial-gradient(ellipse,transparent 0 9px,#84c5ac35 10px 11px);z-index:-1;border-radius:50%}
+.feature h2{font-size:25px;letter-spacing:-.75px;line-height:1.25;max-width:85%;margin:18px 0 12px}
+.feature .caption{color:#b7e4d4}
+.feature p{color:#dcf1e9;font-size:14px}
+.feature .wrap{margin-top:24px}
+.feature button{color:#fff;border-color:#77a396;background:#124e43}
+.feature button:hover{background:#367265}
+.feature .primary{background:var(--coral);color:#2f3127;border-color:transparent}
+.feature .primary:hover{background:#ffb299}
+details{margin-top:16px;font-size:14px}
+summary{cursor:pointer;font-weight:600}
+details p{margin:10px 0}
+progress{width:100%;height:10px;accent-color:var(--green);margin:12px 0}
+.empty{padding:18px 0 0}
+.notice{background:#ffeddd;padding:12px 16px;border-radius:10px;color:#683a22;margin-bottom:18px;font-size:14px}
+fieldset{border:1px solid var(--line);border-radius:12px;margin:0 0 18px;min-width:0;padding:16px}
+legend{font-weight:650;padding:0 6px}
+.check{display:flex;gap:10px;align-items:center;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--green)}
+.manual,.defaults label,#preview,.approval{margin-top:15px}
+.manual{margin-bottom:16px}
+.manual label{margin-bottom:8px}
+#preview{margin-bottom:20px;padding:16px;border-radius:10px;background:var(--soft)}
+.card .wrap+small{margin-top:12px}
+button:disabled{opacity:.55;cursor:default}
+.avatar{display:inline-grid;place-items:center;width:40px;height:40px;flex:none;border-radius:50%;background:#fdd2bf;color:#603224;font-size:14px;font-weight:700}
+.identity{margin-bottom:20px}
+.identity .avatar{width:50px;height:50px;font-size:18px}
+.account-btn{border:0;padding:2px 5px;background:transparent}
+.account-btn .avatar{width:34px;height:34px;font-size:12px}
+.account-btn svg{width:18px;height:18px}
+.actionrow{margin-top:14px}
+.narrow{max-width:570px}
+.panel{background:var(--soft);border-radius:12px;padding:16px;margin:18px 0}
+.panel p{margin-top:6px;font-size:14px}
+.schedule label:last-of-type{margin-bottom:6px}
+nav .account-buttons{margin-top:16px;padding-top:12px;border-top:1px solid #ffffff29;display:grid;gap:4px}
+nav .account-buttons .num{background:#ffbfaa}
+.bottom,.mobile{display:none}
+@container (max-width:1000px){.layout{grid-template-columns:190px minmax(0,1fr)}.content{padding:22px}.card{padding:16px}.grid{gap:14px}nav{padding:20px 10px}.brand{font-size:15px}}
+@container (max-width:850px){.grid{grid-template-columns:1fr}.daily>.stack{display:contents}.daily>.stack:first-child>.card:nth-child(2){order:2}.daily>.stack:last-child>.card:last-child{order:3}.content{padding:20px}.stack{gap:14px}}
+@container (max-width:660px){
+.layout{display:block;min-height:0}
+nav{display:none}
+.mobile{display:flex}
+header{padding:12px 14px}
+header .row{gap:6px}
+header .primary{padding:8px 10px}
+.account-btn{padding:0 3px}
+.account-btn .avatar{display:none}
+.account-btn svg{width:23px;height:23px}
+.account-btn .account-text{display:none}
+.account-btn{min-width:44px;background:var(--soft)}
+header select{padding:7px 0;min-width:0;flex:1}
+.content{padding:20px 14px}
+.bottom{display:flex;gap:0;background:#103f37;position:sticky;bottom:0;padding:7px}
+.bottom button{min-width:0;flex:1;font-size:12px;justify-content:center;flex-direction:column;gap:2px;padding:6px 2px}
+.heading{margin-bottom:14px}
+.item{flex-wrap:wrap;gap:8px}
+.item .grow{min-width:110px}
+.item button{padding:8px 10px}
+.card{padding:16px}
+.feature h2{font-size:22px}
+button{min-height:44px}
+}
+@media(max-width:700px){.toolbar{padding:10px 12px;gap:6px}.toolbar small{font-size:12px}.toolbar .row{flex-wrap:wrap;gap:2px}.toolbar button{padding:6px 10px}.frame,.frame.phone{border:none;border-radius:0;margin:0;max-width:none}}
+.web-session{padding:6px 32px;background:#edf5f0;border-bottom:1px solid var(--line);font-size:14px}
+.web-session span{min-width:0;overflow-wrap:anywhere}
+.layout.signed-out{display:block;min-height:0}
+.web-login{display:grid;grid-template-columns:1fr 1fr;background:#fff;min-height:660px}
+.welcome,.login-pane{padding:clamp(30px,5vw,80px)}
+.welcome{display:flex;flex-direction:column;justify-content:space-between;gap:36px;background:radial-gradient(circle at 90% 115%,transparent 20%,#74ab9633 20.2%,transparent 20.4%,transparent 23%,#74ab9633 23.2%,transparent 23.4%,transparent 26%,#74ab9633 26.2%,transparent 26.4%),#103f37;color:white}
+.welcome p,.welcome small,.welcome .caption{color:#c9e4db}
+.welcome h1{margin:14px 0 20px;font-size:clamp(32px,4.5vw,60px);line-height:1.06}
+.welcome p{font-size:17px}
+.welcome .brand{padding:0;font-size:20px}
+.login-pane h2{font-size:26px;letter-spacing:-.8px}
+.login-pane p{margin:8px 0 16px}
+.login-choice{width:100%;margin-top:8px;text-align:left;padding:13px;overflow-wrap:anywhere}
+.login-choice small{font-weight:400}
+.login-pane .panel p{margin-bottom:0}
+.capture-form textarea{min-height:132px}
+.capture-form .panel,.request-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.capture-form .bar label{margin:0}
+.capture-form select,.request-row select{width:100%;min-width:0}
+.capture-form label,.request-row label{min-width:0;grid-template-columns:minmax(0,1fr)}
+.capture-form .inline-space{margin-top:10px}
+.capture-form .inline-space[hidden], [hidden]{display:none!important}
+.request-row{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.request-text{margin:12px 0}
+.request-row .chip{display:inline-block;margin-bottom:6px}
+@container(max-width:760px){
+.web-login{grid-template-columns:1fr}
+.welcome,.login-pane{padding:24px}
+.welcome{gap:18px}
+.welcome small,.welcome .caption{display:none}
+.welcome h1{margin:0 0 8px;font-size:30px}
+.welcome p{font-size:15px}
+.web-session{padding:5px 16px}
+}
+.source-tile{width:100%;padding:14px;text-align:left;gap:12px;font-size:15px}
+.source-tile small{font-weight:400}
+.source-mark{display:grid;place-items:center;border-radius:12px;background:var(--soft);color:var(--green);width:38px;height:38px;flex:none}
+.source-tile:nth-child(3) .source-mark{background:#ffebdf;color:#914726}
+.source-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+#connect label{grid-template-columns:minmax(0,1fr)}
+#routing .check:last-of-type{margin-bottom:8px}
+@container(max-width:920px){.source-grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="toolbar bar">
+<div><b>Closing the Loops</b> · Screen walkthrough<small>Sample data only. Changes stay in this tab until you refresh.</small></div>
+<div class="row"><button class="toggle" id="windows" aria-pressed="true" onclick="setPlatform('windows')">Windows</button><button class="toggle" id="android" aria-pressed="false" onclick="setPlatform('android')">Android</button><button class="toggle" id="web" aria-pressed="false" onclick="setPlatform('web')">Web</button><button onclick="location.reload()">Reset demo ↺</button></div>
+</div>
+<div class="frame" id="frame"><div class="layout" id="app"></div></div>
+<script>
+const paths={
+connections:'M9 15l6-6M10 6l2-2a5 5 0 0 1 7 7l-3 3M14 18l-2 2a5 5 0 0 1-7-7l3-3',
+settings:'M9 3l1-2h4l1 2 2 1 2-.5 2 3.5-1.5 2v2l2 1-1 4-2.5.2-1.5 1.6.2 2.3L13 22l-1.5-2h-2L8 21l-3-2 1-2.5L4.5 15 2 14.5V10l2.5-.5L6 7.5 5 5l3-2zM15 11.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+teams:'M15 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m2 3a4 4 0 0 1 4 4v2',
+sharing:'M5 11V7a7 7 0 0 1 14 0v4M3 11h18v10H3zM12 15v2',
+logo:'M19 5a9.4 9.4 0 1 0 2.4 9M8 11l4 4L22 5',
+today:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+inbox:'M3 13l3-9h12l3 9v7H3zM3 13h5l2 3h4l2-3h5',
+calendar:'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-12 5h3',
+lists:'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
+actions:'M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5m3 3h9',
+projects:'M3 5h7l2 3h9v12H3z',
+waiting:'M12 21a9 9 0 1 0 0-18 9 9 0 1 0 0 18M12 7v5l3 2',
+review:'M4 12a8 8 0 1 1 3 6M4 6v6h6m0 0 2 2 4-5',
+done:'M20 12a8 8 0 1 1-4-7M9 11l3 3 9-10',
+spaces:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+plus:'M12 5v14M5 12h14',
+start:'M7 4l12 8-12 8z',pause:'M8 5v14m8-14v14',tick:'M4 12l5 5L20 6',
+note:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3'
+}
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let page='today',scope=-1,msg='',step=0,edit=-1,current=0
+let spaces=[{name:'Operations',binding:'ops',shared:true,manual:'review',automatic:'private',owner:'Harbour Co',colour:'#65b9a5'},{name:'Family',owner:'My own',colour:'#f89073'},{name:'Personal',owner:'My own',colour:'#b2a1e1'}]
+let events=[['08:30','Operations check-in',0],['10:00','Private appointment',2],['13:30','Delivery handover',0],['15:15','School pickup',1]]
+let tasks=[{t:'Call supplier to confirm delivery',s:0,ctx:'Phone · 10 min · Low energy',state:'Ready',project:'Delivery confirmed'},{t:'Review the revised proposal',s:0,ctx:'Computer · 45 min',state:'Ready'},{t:'Pick up library books',s:1,ctx:'Errands · 15 min',state:'Ready'},{t:'Return signed form',s:1,ctx:'Email',state:'Done',at:'08:12'}]
+let inbox=[{t:'Sort out school trip',s:-1},{t:'Idea for a weekend away',s:-1}]
+let wait=[{t:'Venue availability',who:'Jo',s:1}]
+let dated=[],files=[], labels={connections:'Connections',settings:'Settings',teams:'Teams',sharing:'Task visibility',today:'Today',inbox:'Inbox',calendar:'Calendar',lists:'Lists',actions:'Next Actions',projects:'Projects',waiting:'Waiting For',review:'Weekly Review',done:'Done',spaces:'My spaces',note:'Filed items'}
+const visible=x=>scope<0||x.s===scope
+const name=i=>i<0?'Unfiled · Private':esc(spaces[i].name)
+const dot=i=>'<span class="dot" style="--dot:'+(spaces[i]?.colour||'#bfcfca')+'"></span>'
+const btn=(label,js,cls='',ic='')=>'<button class="'+cls+'" onclick="'+js+'">'+(ic?icon(ic):'')+label+'</button>'
+const link=(key,txt,cls='')=>btn(txt||labels[key],"go('"+key+"')",cls,key)
+const card=x=>'<section class="card">'+x+'</section>'
+const title=(id,text,sub,extra='')=>'<div class="bar heading"><div><div class="caption">'+id+'</div><h1 tabindex="-1">'+text+'</h1><small>'+sub+'</small></div>'+extra+'</div>'
+const empty=t=>'<p class="empty">'+t+'</p>'
+const selectSpace=i=>'<option value="-1" '+(i<0?'selected':'')+'>Unfiled · Private</option>'+spaceOptions(i)
+const spaceOptions=i=>spaces.map((s,n)=>'<option value="'+n+'" '+(n===i?'selected':'')+'>'+esc(s.name)+' · '+esc(s.owner)+'</option>').join('')
+function go(key,m=''){page=key;msg=m;render();document.querySelector('h1').focus({preventScroll:true});window.scrollTo(0,0)}
+function changeScope(i){scope=Number(i);go('today')}
+function navButton(k){return link(k,labels[k]+(k==='inbox'&&(inbox.length||incoming().length)?'<span class="num">'+(inbox.length+incoming().length)+'</span>':''),k===page?'active':'')}
+function accountNavigation(){
+ const teams=['teams','newTeam','teamDetail','member','leave'].includes(page)
+ const settings=['settings','resetPage','device'].includes(page)
+ const n=pendingTeams().length
+ const badge=n?'<span class="num" aria-label="'+n+' pending invitations">'+n+'</span>':''
+ return '<div class="account-buttons">'+link('connections','Connections',['connections','connect','routing','sources','disconnect'].includes(page)?'active':'')+link('teams','Teams'+badge,teams?'active':'')+link('settings','Settings',settings?'active':'')+'</div>'
+}
+function render(){
+ const signedOut=platform==='web'&&!webUser
+ const app=document.getElementById('app')
+ app.classList.toggle('signed-out',signedOut)
+ if(signedOut){app.innerHTML=loginScreen();return}
+ const left='<nav><div class="brand">'+icon('logo')+'Closing the Loops</div>'+['today','inbox','calendar','lists','review','done'].map(navButton).join('')+
+ '<div class="caption">Spaces</div>'+spaces.map((s,i)=>btn(dot(i)+esc(s.name),'changeScope('+i+')',scope===i?'active':'')).join('')+link('spaces','Manage spaces')+accountNavigation()+'<div class="foot">FierceSpeed · Sample</div></nav>'
+ const head='<header class="bar"><select aria-label="View work in" onchange="changeScope(this.value)"><option value="-1">All my work</option>'+spaceOptions(scope)+'</select>'+'<div class="row">'+btn('Capture','beginCapture()','primary','plus')+`<button class="account-btn" aria-label="Personal settings" title="Personal settings" onclick="go('settings')"><span class="avatar">${accountInitials()}</span><span class="account-text">Settings</span>${icon('settings')}</button></div></header>`
+ const bottom='<div class="bottom">'+['today','inbox','calendar','lists'].map(k=>link(k,labels[k],k===page?'active':'')).join('')+'</div>'
+ const body=views[page]()
+ document.getElementById('app').innerHTML=left+'<main>'+webHeader()+head+'<div class="content">'+(msg?'<div class="notice" role="status">'+esc(msg)+'</div>':'')+body+'</div>'+bottom+'</main>'
+}
+function dateItems(full){
+ const shown=dated.filter(a=>visible(a)&&(full||a.date==='2026-12-14')).sort((a,b)=>a.date.localeCompare(b.date))
+ return shown.map(a=>'<div class="item"><small>'+esc(a.date)+' · '+'Day action'+' · '+name(a.s)+'</small><b>'+esc(a.t)+'</b>'+taskBadge(a)+'</div>').join('')
+}
+function agenda(full=false){
+ let out='<div class="bar"><h2>Today’s agenda</h2>'+(full?'<span class="chip">Auckland</span>':btn('Calendar →',"go('calendar')",'link'))+'</div>'
+ out+=dateItems(full)
+ let count=0,marked=false
+ for(const [time,t,s,c,collection] of [...events,...externalEvents()].sort((a,b)=>a[0].localeCompare(b[0]))){
+  if(!marked&&time>'09:37'){marked=true;out+='<div class="now">09:37 · Now</div>'}
+  if(c?!inSourceScope(c):!visible({s}))continue
+  count++
+  out+='<div class="row item"><time>'+time+'</time><div class="mark" style="--dot:'+(spaces[s]?.colour||'#65b9a5')+'"></div><div class="grow"><b>'+esc(t)+'</b><small>'+(c?accountName(c)+' · '+collection+' · '+sourceSpaces(c)+(c.busy?'':' · Display only'):name(s))+'</small></div></div>'
+ }
+ return card(out+(count||dateItems(full)?'':empty('No events in this view.'))+(scope>=0?empty('Hidden calendars still affect your availability.'):''))
+}
+function controls(i){
+ const a=tasks[i]
+ if(a.state==='Done')return btn('Reopen','update('+i+',0)')
+ const active=a.state==='Started'
+ return '<div class="wrap">'+btn(active?'Pause':a.state==='Paused'?'Resume':'Start','update('+i+','+(active?2:1)+')','primary',active?'pause':'start')+btn('Done','update('+i+',3)','','tick')+'</div>'
+}
+function update(i,k){
+ const a=tasks[i]
+ a.state=['Ready','Started','Paused','Done'][k]
+ if(k===1)a.start='09:37'
+ if(k===3)a.at='09:37'
+ go(k===3?'done':k===0?'actions':page,k===3?'Completed. '+(a.project?'Check the project for another step.':'You can reopen it here.'):a.state+' · '+a.t)
+}
+function taskRows(done){
+ return tasks.map((a,i)=>((a.state==='Done')===done&&visible(a))?'<div class="item bar"><div class="grow"><b>'+esc(a.t)+'</b><small>'+name(a.s)+' · '+(done?'Finished '+a.at+(a.start?' · Started '+a.start:''):esc(a.ctx)+' · '+a.state)+'</small>'+taskBadge(a)+'</div>'+controls(i)+'</div>':'').reverse().join('')||empty(done?'No completions in this view.':'No open actions in this view.')
+}
+function feature(){
+ const a=tasks[0]
+ if(a.state==='Ready'&&busyPaused())return card('<h2>Check your availability</h2><p>A paused calendar may have other commitments. Resume it before choosing a time.</p><div class="wrap">'+link('connections','Manage connections')+'</div>')
+ if(!visible(a)||a.state==='Done'||(a.state==='Ready'&&gapMinutes()<10))return card('<h2>No verified fit</h2><p>Check your other actions or clarify the Inbox.</p><div class="wrap">'+link('actions')+'</div>')
+ return '<section class="card feature"><div class="caption">'+(a.state==='Ready'?'Suggested next action':a.state)+'</div><h2>'+esc(a.t)+'</h2><p>'+a.ctx+'</p><details><summary>Why this action?</summary><p>Your phone is available. Your '+account.buffer+'-minute buffer before '+nextEventTime()+' leaves '+gapMinutes()+' minutes. The call fits your energy and confirms the delivery before handover.</p></details>'+controls(0)+'</section>'
+}
+const review=[
+ ['Gather loose items','Collect papers, stray messages and notes from outside the app.'],
+ ['Process your inboxes','Check each collection point, including mail and voice notes.'],
+ ['Clear your head','What promises or concerns are you still carrying?'],
+ ['Check Next Actions','Close finished work and recover paused steps.'],
+ ['Look back','Check the past two to three weeks for promises made in meetings.'],
+ ['Look ahead','Check upcoming commitments for preparation or travel.'],
+ ['Review Waiting For','Who has replied? Decide which promises need a follow-up.'],
+ ['Visit each project','Does every active part have a concrete reminder?'],
+ ['Check your routines','Review the checklists and responsibilities that matter this week.'],
+ ['Revisit possibilities','Which ideas could become active? Which can go?'],
+ ['Make room for ideas','Capture anything new, then check for unprocessed additions.']
+]
+// Fictional examples. The owner can compare a private record with the limited reader view.
+let demoSpace=0, selectedTask=0, reader='alex'
+const defaults={manual:'review',automatic:'private',approved:false}
+const audienceLabels={private:'Only me',alex:'Alex only',space:'Space readers · Alex and Sam'}
+const modes={private:'Only me',review:'Review first',share:'Share selected fields',rules:'Approved rules only'}
+const allTasks=()=>[...tasks,...wait,...dated]
+function options(labels,value){
+ return Object.entries(labels).map(([k,v])=>'<option value="'+k+'" '+(value===k?'selected':'')+'>'+esc(v)+'</option>').join('')
+}
+function settingsFor(s){
+ const prefs={...defaults,...s}
+ return `<fieldset>
+  <legend>Task visibility</legend>
+  <label class="check"><input type="checkbox" name="shared" ${s.shared?'checked disabled':''} onchange="this.form.querySelector('.defaults').hidden=!this.checked">Shared space · Alex and Sam</label>
+  <div class="defaults" ${s.shared?'':'hidden'}>
+   <p>Choose defaults for your new tasks in this space. Existing tasks keep their audience.</p>
+   <label>Manual tasks<select name="manual">${options({private:modes.private,review:modes.review,share:modes.share},prefs.manual)}</select></label>
+   <small>Share selected fields proposes your typed title and status for Alex and Sam. You confirm each preview.</small>
+   <label>Automatic tasks<select name="automatic" onchange="this.form.querySelector('.approval').hidden=this.value!=='rules'">${options({private:modes.private,review:modes.review,rules:modes.rules},prefs.automatic)}</select></label>
+   <div class="approval" ${prefs.automatic==='rules'?'':'hidden'}>
+    <label class="check"><input type="checkbox" name="approved" ${prefs.approved?'checked':''}>Approve the sample team intake queue for this space</label>
+    <p>Alex and Sam will see “Review intake request” and live status for each new queue item.</p>
+   </div>
+   <small>Personal email stays private until you choose what to share on that task.</small>
+  </div>
+ </fieldset>`
+}
+function sharingHome(i){
+ demoSpace=i
+ go('sharing')
+}
+function taskBadge(a){
+ if(!spaces[a.s]?.shared)return ''
+ const label=a.publication?audienceLabels[a.publication.audience]:a.pending?'Review sharing · Only me':'Only me'
+ return btn(label,'inspectTask('+allTasks().indexOf(a)+')','link','sharing')
+}
+function inspectTask(i,propose=false){
+ selectedTask=i
+ demoSpace=allTasks()[i].s
+ go('publish')
+ const form=document.getElementById('publish')
+ if(propose)form.elements.audience.value='space'
+ refreshPreview(form)
+}
+function afterCreation(a,route,notice){
+ const s=spaces[a.s]
+ if(s?.shared&&a.origin!=='request'){
+  const policy=a.origin==='manual'?s.manual:s.automatic
+  if(a.origin==='queue'&&policy==='rules'&&s.approved){
+   a.publication={audience:'space',title:'Review intake request',status:true,due:false,note:''}
+   notice='Approved team queue · Shared fixed title and status only.'
+  }else if(a.origin==='manual'&&['review','share'].includes(policy)){
+   a.pending=true
+   a.proposedStatus=policy==='share'
+   inspectTask(allTasks().indexOf(a),policy==='share')
+   return
+  }else{
+   a.pending=policy==='review'
+   notice=a.pending?'Only you can see this task. Review sharing when ready.':'Saved privately. No one else sees this task.'
+  }
+ }
+ go(route,notice)
+}
+function sampleInput(origin,form){
+ const s=demoSpace
+ if(!spaces[s].shared)return false
+ const t=origin==='manual'?form.elements.action.value.trim():origin==='mail'?'Check the revised contract with Jo':'Review the delivery request from dispatch'
+ if(!t)return false
+ const a={s,t,origin,state:'Ready',ctx:'Computer',due:'16 Dec'}
+ tasks.push(a)
+ afterCreation(a,'sharing','Created in this demo.')
+ return false
+}
+// Reader rows use only explicitly released fields. No private fallbacks.
+function sharedFields(a,p){
+ const result={title:p.title}
+ if(p.status)result.status=a.state||'Waiting'
+ if(p.due&&a.due)result.due=a.due
+ if(p.note)result.note=p.note
+ return result
+}
+function readerRows(s,who){
+ return allTasks().filter(a=>a.s===s && spaces[s]?.shared && a.publication &&
+  (a.publication.audience==='space'||(a.publication.audience==='alex'&&who==='alex')))
+  .map(a=>sharedFields(a,a.publication))
+}
+function sharedRow(fields){
+ return '<div class="item"><b>'+esc(fields.title)+'</b>'+
+  (fields.note?'<p>'+esc(fields.note)+'</p>':'')+
+  '<small>'+[fields.status,fields.due&&'Due '+fields.due].filter(Boolean).map(esc).join(' · ')+'</small></div>'
+}
+function spaceDemo(){
+ const s=spaces[demoSpace]
+ const heading=title('S29 · '+esc(s.owner),name(demoSpace),'Task visibility · Demo only',btn('Edit defaults','startEdit('+demoSpace+')'))
+ if(!s.shared)return heading+card('<h2>Private space</h2><p>Choose Edit defaults to add the sample readers.</p>')
+ const list=allTasks().flatMap((a,i)=>a.s===demoSpace?[{a,i}]:[]).reverse()
+ const rows=list.map(({a,i})=>`<div class="item"><b>${esc(a.t)}</b>
+  <small>${a.origin==='mail'?'Personal email':a.origin==='queue'?'Team intake':a.origin==='request'?'From a teammate':a.origin==='go'?'Go':a.origin==='jira'?'Jira':'Manual'} · ${esc(a.state||'Waiting')}${a.due?' · Due '+esc(a.due):''}</small>
+  <div class="bar">${taskBadge(a)}${btn('Edit visibility','inspectTask('+i+')')}</div></div>`).join('')
+ const readers=readerRows(demoSpace,reader).map(sharedRow).join('')
+ return heading+`<div class="grid">
+ <div class="stack">${card(`<h2>Try a new task</h2>
+ <p>Manual · ${modes[s.manual]}<br>Automatic · ${modes[s.automatic]}</p>
+ <form onsubmit="return sampleInput('manual',this)" class="manual">
+ <label>Manual task<input name="action" maxlength="160" required placeholder="Confirm tomorrow’s delivery"></label>
+ <button>Add manual task</button></form>
+ <div class="wrap">${btn('Simulate private email',"sampleInput('mail')",'primary')}${btn('Simulate team intake',"sampleInput('queue')")}</div>
+ <small>These examples add a task with a sample due date. No messages are sent.</small>`)}
+ ${card('<h2>Your tasks</h2>'+(rows||empty('Create a sample task above.')))}</div>
+ <div class="stack">${card(`<div class="caption">Reader preview</div><h2>What ${reader==='alex'?'Alex':'Sam'} sees</h2>
+ <div class="wrap">${['alex','sam'].map(who=>btn(who==='alex'?'Alex':'Sam',"reader='"+who+"';go('sharing')",reader===who?'primary':'')).join('')}</div>
+ <div id="readerRows">${readers||empty('No shared tasks.')}</div>`)}
+ ${card('<h2>Try it</h2><p>Simulate a private email, then choose Edit visibility. Share a new title with Alex and switch to Sam to compare.</p>')}</div>
+ </div>`
+}
+function publishForm(){
+ const a=allTasks()[selectedTask]
+ const p=a.publication||{audience:'private',title:a.origin==='manual'?a.t:'',status:!!a.proposedStatus}
+ return title('S29 · '+name(a.s),'Task visibility','This choice applies to this task only.')+`
+ <form id="publish" oninput="refreshPreview(this)" onchange="refreshPreview(this)" onsubmit="return publishTask(this)">
+ <div class="grid"><div class="stack">
+ ${card(`<div class="caption">Your private task</div><h2>${esc(a.t)}</h2>
+ <p>${a.origin==='mail'?'Personal email · ':''}${esc(a.state||'Waiting')}${a.due?' · Due '+esc(a.due):''}</p>
+ <p>Currently visible to ${audienceLabels[a.publication?.audience||'private'].toLowerCase()}.</p>`)}
+ ${card(`<label>Who can see it?<select name="audience">${options(audienceLabels,p.audience)}</select></label>
+ <div id="fields" ${p.audience==='private'?'hidden':''}>
+ <label>Shared title<input name="headline" maxlength="160" value="${esc(p.title)}" placeholder="Write a title safe to share"></label>
+ <label class="check"><input name="status" type="checkbox" ${p.status?'checked':''}>Live status</label>
+ ${a.due?'<label class="check"><input name="due" type="checkbox" '+(p.due?'checked':'')+'>Due date · '+esc(a.due)+'</label>':''}
+ <label>Shared note (optional)<textarea name="summary" maxlength="300">${esc(p.note||'')}</textarea></label></div>
+ <small>Private notes, emails, attachments and links stay with you. Check the shared wording for sensitive details.</small>`)}</div>
+ <div class="stack">${card(`<div class="caption">Recipient preview</div>
+ <div id="preview" aria-live="polite"></div>
+ <div class="wrap"><button class="primary" id="confirm">Save</button><button type="button" onclick="go('sharing')">Cancel</button></div>`)}
+ </div></div></form>`
+}
+function draftPublication(f){
+ const v=f.elements
+ return {audience:v.audience.value,title:v.headline.value.trim(),status:v.status.checked,due:!!v.due?.checked,note:v.summary.value.trim()}
+}
+function refreshPreview(f){
+ const a=allTasks()[selectedTask], p=draftPublication(f)
+ const hidden=p.audience==='private'
+ f.querySelector('#fields').hidden=hidden
+ f.elements.headline.required=!hidden
+ f.querySelector('#preview').innerHTML=hidden?'<p>No one else will see this task.</p>':
+  '<h2>'+audienceLabels[p.audience]+'</h2>'+(p.title?sharedRow(sharedFields(a,p)):'<p>Enter a shared title to preview.</p>')
+ const confirm=f.querySelector('#confirm')
+ confirm.disabled=!hidden&&!p.title
+ confirm.textContent=hidden?(a.publication?'Make private':'Keep private'):p.audience==='alex'?'Share with Alex':'Share with Alex and Sam'
+}
+function publishTask(f){
+ const a=allTasks()[selectedTask], p=draftPublication(f)
+ const hidden=p.audience==='private'
+ if(!spaces[a.s]?.shared||(!hidden&&!p.title))return false
+ a.publication=hidden?null:p
+ a.pending=false
+ a.proposedStatus=false
+ go('sharing',hidden?'Only you can see this task.':'Saved in this demo. Check the reader preview.')
+ return false
+}
+function startEdit(i){edit=i;go('editor')}
+function saveSpace(f){
+ const n=f.elements.label.value.trim()
+ if(!n)return false
+ const v=f.elements
+ const data={binding:spaces[edit]?.binding,name:n,owner:v.owner.value,colour:v.colour.value,shared:v.shared.checked,
+  manual:v.manual.value,automatic:v.automatic.value,approved:v.shared.checked&&v.automatic.value==='rules'&&v.approved.checked}
+ if(edit<0)spaces.push(data);else spaces[edit]=data
+ go('spaces','Saved in this demo. Existing tasks keep their visibility.')
+ return false
+}
+function startClarify(i){current=i;go('clarify')}
+function reconsider(f){
+ const date=f.elements.date.value
+ if(!date)return false
+ file('Revisit on '+date)
+ return false
+}
+function file(dest){
+ files.push({...inbox.splice(current,1)[0],dest})
+ go('inbox','Moved to '+dest+'.')
+}
+// A sender gets a delivery receipt, never access to the recipient's Inbox.
+const deliveries=[]
+let captureDraft=null
+const incoming=()=>deliveries.filter(r=>r.to===viewer&&r.state==='Pending')
+const outgoing=()=>deliveries.filter(r=>r.from===viewer)
+const canSend=(t,from,to)=>Boolean(t&&from!==to&&t.roster[from]&&t.roster[to]&&t.receive?.[to])
+const recipients=t=>Object.keys(t?.roster||{}).filter(id=>canSend(t,viewer,id))
+function removeFromTeam(t,id){
+ delete t.roster[id]
+ if(t.receive)delete t.receive[id]
+ expireRequests()
+}
+function expireRequests(){
+ for(const r of deliveries){
+  if(r.state==='Pending'&&!canSend(teamList[r.team],r.from,r.to))r.state='Closed'
+ }
+}
+function allowCapture(on){
+ const t=teamList[teamIndex]
+ if(!t.roster[viewer])return
+ t.receive??={}
+ t.receive[viewer]=on
+ expireRequests()
+ go('teamDetail',on?'Team members can send requests to your Inbox.':'Requests turned off. Pending requests from this team closed.')
+}
+function teamIntake(t){
+ const buttons=recipients(t).map(id=>btn('Capture for '+esc(personName(id)),"beginCapture("+teamIndex+",'"+id+"')")).join('')
+ return card(`<h2>Inbox requests</h2>
+ <label class="check actionrow"><input type="checkbox" onchange="allowCapture(this.checked)" ${t.receive?.[viewer]?'checked':''}>Allow this team to capture for me</label>
+ <small>People can send you a note for review. Only you can open your Inbox. Turning this off closes pending requests from this team.</small>
+ ${buttons?'<div class="wrap actionrow">'+buttons+'</div>':empty('No other member has enabled requests for this team.')}`)
+}
+function beginCapture(team=-1,to=''){
+ if(team===-1&&captureDraft)return go('capture')
+ const first=activeTeams().find(t=>recipients(t).length)||activeTeams()[0]
+ const idx=team<0?teamList.indexOf(first):team
+ captureDraft={t:'',mode:to?'other':'me',team:idx,to:to||recipients(teamList[idx])[0]||'',s:scope,suggest:false}
+ go('capture')
+}
+function draftFrom(f){
+ const v=f.elements
+ captureDraft.t=v.note.value
+ if(captureDraft.mode==='me')captureDraft.s=Number(v.space.value)
+ else captureDraft.suggest=v.suggestion?.value==='suggest'
+}
+function changeTarget(f,key){
+ draftFrom(f)
+ const d=captureDraft,v=f.elements
+ if(key==='mode')d.mode=v.mode.value
+ if(key==='team'){
+  d.team=Number(v.team.value)
+  d.to=recipients(teamList[d.team])[0]||''
+ }
+ if(key==='to')d.to=v.to.value
+ d.suggest=false
+ go('capture')
+ document.querySelector('#quickCapture [name="'+key+'"]')?.focus()
+}
+function addCaptureSpace(f){
+ const v=f.elements, input=v.newLabel
+ const label=input.value.trim()
+ if(!label){input.setCustomValidity('Enter a space name.');input.reportValidity();input.setCustomValidity('');return}
+ const s={name:label,owner:v.newOwner.value,colour:v.newColour.value,shared:false}
+ draftFrom(f)
+ captureDraft.s=spaces.push(s)-1
+ go('capture','Space created and selected. Your note is still a draft.')
+ document.querySelector('#quickCapture textarea').focus()
+}
+function destinationFields(d){
+ if(d.mode==='me')return `
+  <div class="bar"><label for="captureSpace">Space</label>
+    <button type="button" class="link" onclick="const box=this.form.querySelector('.inline-space'); box.hidden=!box.hidden;if(!box.hidden)this.form.elements.newLabel.focus()">${icon('plus')}New space</button>
+  </div>
+  <select id="captureSpace" name="space" onchange="captureDraft.s=Number(this.value)">${selectSpace(d.s)}</select>
+  <fieldset class="inline-space" hidden>
+   <legend>Create a space</legend>
+   <label>Name<input name="newLabel" maxlength="55" placeholder="e.g. Volunteer work" oninput="this.setCustomValidity('')"></label>
+   <label>Owner<select name="newOwner"><option>My own</option><option>Harbour Co</option></select></label>
+   <label>Colour<input type="color" name="newColour" value="#65b9a5" style="height:44px;width:80px"></label>
+   <div class="wrap"><button type="button" onclick="addCaptureSpace(this.form)">Create and select</button>
+   <button type="button" onclick="this.closest('fieldset').hidden=true">Cancel new space</button></div>
+  </fieldset>
+  <div class="panel">Only you can see this capture. Selecting a shared space does not publish it.</div>`
+ const teams=activeTeams()
+ if(!teams.length)return '<p>Join a team to send someone a capture.</p>'
+ const t=teamList[d.team], ids=recipients(t)
+ const hint=spaces.find(s=>s.binding&&s.binding===t?.suggest)
+ const fromTeam=teams.map(t=>[teamList.indexOf(t),t.label+' · '+t.home])
+ return `<label>Team<select name="team" onchange="changeTarget(this.form,'team')">${options(Object.fromEntries(fromTeam),String(d.team))}</select></label>
+  ${ids.length?`<label>Recipient<select name="to" onchange="changeTarget(this.form,'to')">${options(Object.fromEntries(ids.map(id=>[id,personName(id)])),d.to)}</select></label>
+  ${hint?`<label>Suggest a shared space<select name="suggestion"><option value="none">No suggestion</option><option value="suggest" ${d.suggest?'selected':''}>${esc(hint.name)}</option></select></label>`:''}
+  <div class="panel">Only ${esc(personName(d.to))} receives the text you enter. They decide where to file it. This does not assign work or share your private items.</div>`:
+  '<p class="panel">No one in this team is accepting requests. Choose another team or save to your own Inbox.</p>'}`
+}
+function captureView(){
+ if(!captureDraft){
+  const i=activeTeams()[0]
+  captureDraft={t:'',s:scope,mode:'me',team:teamList.indexOf(i),to:recipients(i)[0]||'',suggest:false}
+ }
+ const d=captureDraft,other=d.mode==='other'
+ return title('S05 · Capture','Quick capture',other?'Send one person a note to consider.':'File a thought now and clarify it later.')+
+  '<div class="narrow">'+card(`<form class="capture-form" id="quickCapture" onsubmit="return capture(this)">
+  <label>Capture for<select name="mode" onchange="changeTarget(this.form,'mode')">${options({me:'My Inbox',other:'A teammate'},d.mode)}</select></label>
+  <label>${other?'What should they consider?':'What’s on your mind?'}<textarea name="note" required maxlength="300" placeholder="One thought is enough" oninput="captureDraft.t=this.value">${esc(d.t)}</textarea></label>
+  ${destinationFields(d)}
+  <div class="wrap"><button class="primary" ${other&&!canSend(teamList[d.team],viewer,d.to)?'disabled':''}>${other?'Review request':'Save to Inbox'}</button>
+  <button type="button" onclick="captureDraft=null;go('today')">Cancel</button></div>
+  </form>`)+`<div class="wrap actionrow">${link('connections','Connections','link')}<small>Add email, calendars, Go or Jira</small></div></div>`
+}
+function capture(f){
+ draftFrom(f)
+ const d=captureDraft
+ d.t=d.t.trim()
+ if(!d.t){f.elements.note.focus();return false}
+ if(d.mode==='other'){
+  if(canSend(teamList[d.team],viewer,d.to))go('requestPreview')
+  else go('capture','Recipient unavailable. Choose another team member.')
+  return false
+ }
+ inbox.push({t:d.t,s:d.s})
+ captureDraft=null
+ go('inbox','Saved privately in your Inbox.')
+ return false
+}
+function requestPreview(){
+ const d=captureDraft,team=teamList[d?.team]
+ if(!d||d.mode!=='other'||!canSend(team,viewer,d.to))return captureView()
+ const hint=d.suggest?spaces.find(s=>s.binding===team.suggest)?.name:null
+ return title('S05 · Review','Send to '+esc(personName(d.to))+'?',esc(team.label)+' · '+esc(team.home))+
+ '<div class="narrow">'+card(`<div class="caption">What they’ll see</div><div class="panel"><b>From ${esc(account.display)}</b><p class="request-text">${esc(d.t)}</p>${hint?'<small>Suggested space · '+esc(hint)+'</small>':''}</div>
+ <p>This goes to their private requests. You can withdraw it while it’s pending. The demo sends nothing outside this tab.</p>
+ <div class="wrap">${btn('Send request','deliverCapture()','primary')}${btn('Edit',"go('capture')")}</div>`)+'</div>'
+}
+function deliverCapture(){
+ const d=captureDraft,t=teamList[d?.team]
+ if(!d||d.mode!=='other'||!canSend(t,viewer,d.to))return go('inbox','Request not sent.')
+ deliveries.push({team:d.team,from:viewer,to:d.to,t:d.t,state:'Pending',binding:d.suggest?t.suggest:null})
+ captureDraft=null
+ go('inbox','Sent to '+personName(d.to)+' in this demo. Choose Web and sign in as the recipient to review it.')
+}
+
+function decideRequest(i,decision){
+ const r=deliveries[i]
+ if(!r||r.state!=='Pending')return
+ if(decision==='withdraw'&&r.from===viewer){
+  r.state='Withdrawn'
+  return go('inbox','Pending request withdrawn.')
+ }
+ if(r.to!==viewer||!canSend(teamList[r.team],r.from,viewer))return
+ if(decision==='save'){
+  const s=Number(document.getElementById('file-'+i).value)
+  if(s!==-1&&!spaces[s])return
+  inbox.push({t:r.t,s,from:r.from})
+ }
+ r.state='Closed'
+ go('inbox',decision==='save'?'Added privately. Clarify it when ready.':'Request dismissed.')
+}
+function requestRow(r){
+ const i=deliveries.indexOf(r), team=teamList[r.team]
+ const s=r.binding?spaces.findIndex(s=>s.binding===r.binding):-1
+ return `<section class="request-row"><span class="chip">From ${esc(personName(r.from))}</span>
+  <small>${esc(team.label)} · ${esc(team.home)}</small><p class="request-text">${esc(r.t)}</p>
+  ${s>=0?'<small>Suggested space · '+name(s)+'</small>':''}
+  <label>File privately in<select id="file-${i}">${selectSpace(s)}</select></label>
+  <div class="wrap">${btn('Add to my Inbox',"decideRequest("+i+",'save')",'primary')}${btn('Dismiss',"decideRequest("+i+",'dismiss')")}</div></section>`
+}
+function inboxView(){
+ const arrivals=incoming()
+ const sent=outgoing().slice().reverse().map(r=>`<div class="request-row"><div class="bar"><b>To ${esc(personName(r.to))}</b><span class="chip">${r.state}</span></div>
+  <p class="request-text">${esc(r.t)}</p>
+  ${r.state==='Pending'?btn('Withdraw',"decideRequest("+deliveries.indexOf(r)+",'withdraw')"):''}</div>`).join('')
+ const entries=inbox.map((v,i)=>`<div class="item row"><div class="grow"><b>${esc(v.t)}</b><small>${name(v.s)}${v.source?' · '+esc(v.source):''}${v.from?' · From '+esc(personName(v.from)):''}</small></div>
+  ${btn('Clarify','startClarify('+i+')',i===0?'primary':'')}</div>`).join('')
+ const requested=card(`<div class="bar"><h2>From teammates</h2><span class="chip">${arrivals.length} pending</span></div>
+  ${arrivals.map(requestRow).join('')||empty('No requests waiting. You choose which teams can send captures in Teams.')}
+  <div class="wrap actionrow">${link('teams','Manage teams','link')}</div>`)
+ const linked=card('<div class="bar"><h2>Connected inboxes</h2>'+btn('Add email',"startSource('mail')",'link','plus')+'</div><p>Review selected mail, Go tasks and Jira issues privately.</p><div class="wrap">'+btn('Review sources','showSourceItems(-1)')+link('connections')+'</div>')
+ const mine=card('<h2>My captures</h2>'+(entries||empty('Inbox clear. Check any external collection points.')))
+ return title('S07 · Only you','Inbox','Review requests separately from your own captures.',link('note'))+
+  '<div class="grid"><div class="stack">'+(arrivals.length?requested:mine)+linked+'</div><div class="stack">'+
+  (arrivals.length?mine:requested)+(sent?card('<h2>Sent requests</h2><small>Closed gives no details about the recipient’s decision.</small>'+sent):'')+'</div></div>'
+}
+
+function clarify(f){
+ const a=f.elements.step.value.trim(),p=f.elements.project.value.trim(),s=Number(f.elements.space.value)
+ if(!a)return false
+ const route=f.elements.route.value
+ if(route==='wait'&&!f.elements.who.value.trim()){f.elements.who.focus();return false}
+ const source=inbox.splice(current,1)[0]
+ scope=-1
+ const item={t:a,s,project:p,origin:source.from?'request':source.origin||'manual'}
+ if(route==='day'){
+  dated.push(Object.assign(item,{date:f.elements.day.value,state:'Dated'}))
+  afterCreation(item,'calendar','Day action added. No time was blocked.')
+  return false
+ }
+ if(route==='wait')wait.push(Object.assign(item,{who:f.elements.who.value.trim()}))
+ else tasks.push(Object.assign(item,{ctx:f.elements.ctx.value,state:route==='quick'?'Done':'Ready',at:'09:37'}))
+ afterCreation(item,route==='wait'?'waiting':route==='quick'?'done':'actions',p?'Project recorded · '+p:'Saved in the demo.')
+ return false
+}
+// Personal preferences and account recovery are in-memory examples only.
+let account={
+ display:'Jamie Taylor',email:'jamie@example.test',buffer:5,reviewDay:'Friday',
+ reviewTime:'14:00',remind:true,otherDevice:true,resetComplete:false
+}
+const reviewSchedule=()=>account.remind?account.reviewDay+' · '+account.reviewTime:'Reminder off'
+const nextEventTime=()=>externalEvents().some(([time,,,c])=>time==='09:50'&&c.busy)?'09:50':'10:00'
+const untilNext=()=>nextEventTime()==='09:50'?13:23
+const busyPaused=()=>connected('calendar').some(c=>c.paused&&c.picks.some(j=>routeFor(c,j).busy))
+const gapMinutes=()=>Math.max(0,untilNext()-account.buffer)
+function accountInitials(){
+ const words=account.display.split(/\s+/)
+ return esc([words[0],...(words.length>1?[words.at(-1)]:[])].map(w=>Array.from(w)[0]).join('').toUpperCase())
+}
+function preferences(f){
+ const v=f.elements
+ const display=v.display.value.trim()
+ if(!display){v.display.focus();return false}
+ Object.assign(account,{display,buffer:Number(v.buffer.value),remind:v.remind.checked,
+  reviewDay:v.reviewDay.value,reviewTime:v.reviewTime.value})
+ go('settings','Preferences saved for this demo. Today and Weekly Review reflect your changes.')
+ return false
+}
+function personalSettings(){
+ const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
+ const gaps=[0,5,10,15,20]
+ const profile=card(`
+  <div class="row identity"><span class="avatar">${accountInitials()}</span>
+   <div class="grow"><h2>${esc(account.display)}</h2><small>${account.email} · Verified</small></div>
+  </div>
+  <form onsubmit="return preferences(this)">
+   <label>Display name<input name="display" maxlength="60" required value="${esc(account.display)}" autocomplete="off"></label>
+   <label>Before each appointment<select name="buffer">${options(Object.fromEntries(gaps.map(m=>[m,m===0?'No buffer':m+' minutes to get ready'])),String(account.buffer))}</select></label>
+   <fieldset><legend>Weekly Review</legend>
+    <label class="check"><input name="remind" type="checkbox" ${account.remind?'checked':''} onchange="this.form.querySelector('.schedule').hidden=!this.checked">Show a reminder</label>
+    <div class="schedule" ${account.remind?'':'hidden'}>
+     <label>Day<select name="reviewDay">${options(Object.fromEntries(days.map(d=>[d,d])),account.reviewDay)}</select></label>
+     <label>Time in Auckland<input type="time" name="reviewTime" value="${account.reviewTime}" required></label>
+     <small>Shown in this sample only. No alerts will be sent.</small>
+    </div>
+   </fieldset>
+   <button class="primary">Save preferences</button>
+  </form>`)
+ const membership=card(`
+  <div class="bar"><h2>Teams and spaces</h2>${pendingBadge()}</div>
+  <div class="bar item">${link('teams','Manage teams','link')}<small>${activeTeams().length} joined</small></div>
+  <div class="bar item">${link('connections','Connections','link')}<small>Email, calendars, Go and Jira</small></div>
+  <div class="bar item">${link('spaces','My spaces','link')}<small>${spaces.length} spaces</small></div>`)
+ const security=card(`
+  <h2>Sign-in and security</h2>
+  <div class="item"><b>Email and password</b><small>${account.resetComplete?'Sample reset completed':'Demo account · '+account.email}</small>
+  <div class="wrap actionrow">${btn('Reset password','openReset(0)','','sharing')}</div></div>
+  <div class="item"><b>Google or Microsoft sign-in</b><small>For a linked provider, manage your password with that provider.</small></div>`)
+ const devices=card(`<h2>Signed-in devices</h2>
+  <div class="bar item"><b>${platform==='web'?'This browser':platform==='android'?'This phone':'Windows PC'}</b><span class="chip">Current session</span></div>
+  ${account.otherDevice?'<div class="bar item"><b>Android phone</b>'+btn('Sign out phone',"go('device')")+'</div>':empty('No other active sessions.')}`)
+ return title('S36 · Your account','Personal settings','These preferences follow you across all your spaces.')+
+  '<div class="grid"><div class="stack">'+profile+'</div><div class="stack">'+membership+security+devices+'</div></div>'
+}
+let resetStage=0
+function openReset(stage){
+ if(stage===3){
+  account.resetComplete=true
+  resetStage=0
+  go('settings','Password reset walkthrough complete. No real password changed.')
+  return
+ }
+ resetStage=stage
+ go('resetPage')
+}
+function resetWalkthrough(){
+ const stage=[
+  ['Confirm your email','A reset link would go to the verified address below.','Preview reset email'],
+  ['Check your inbox','This is a sample of the email you would receive. The link would be single-use and expire.','Open demo link'],
+  ['Choose a new password','The secure reset page would ask for a new password and confirmation. This preview skips password entry.','Simulate password change']
+ ][resetStage]
+ return title('S02 · Account recovery','Reset password','Simulation only. No email, link or password leaves this tab.')+
+  '<div class="narrow">'+card(`<span class="chip">Step ${resetStage+1} of 3</span>
+   <h2 class="actionrow">${stage[0]}</h2><p>${stage[1]}</p>
+   <div class="panel"><b>${account.email}</b>${resetStage===1?'<p>Reset your Closing the Loops password</p><small>If you did not request this, you can ignore the email.</small>':''}</div>
+   <div class="wrap">${btn(stage[2],'openReset('+(resetStage+1)+')','primary')}${btn('Cancel',"go('settings')")}</div>`)+'</div>'
+}
+function devicePreview(){
+ return title('S36 · Signed-in devices','Sign out Android phone?','Demo account · '+account.email)+
+  '<div class="narrow">'+card(`<h2>End the other session</h2>
+   <p>The phone would need to sign in again. Your current session stays open. This example has no pending changes on the phone.</p>
+   <div class="wrap">${btn('Confirm sign-out',"account.otherDevice=false;go('settings','Sample phone session signed out.')",'primary')}${btn('Cancel',"go('settings')")}</div>`)+'</div>'
+}
+// The team roster is independent of the direct grants in the task visibility example.
+let contacts={riley:'Riley Quinn',peta:'Peta Lee',mika:'Mika Ward',chris:'Chris Miller'}
+const teamList=[
+ {label:'Home crew',receive:{self:true,peta:true},home:'Personal or family',roster:{self:'Owner',peta:'Member'},sent:{}},
+ {label:'Service delivery',receive:{self:true,riley:true},suggest:'ops',home:'Harbour Co',roster:{self:'Member',riley:'Owner'},sent:{}},
+ {label:'Launch planning',home:'Harbour Co',roster:{mika:'Owner'},sent:{},inviter:'mika'},
+ {label:'Weekend walks',home:'Personal or family',roster:{chris:'Owner'},sent:{},inviter:'chris'}
+]
+let teamIndex=0,selectedMember='peta'
+const activeTeams=()=>teamList.filter(t=>t.roster[viewer])
+const pendingTeams=()=>teamList.filter(t=>!t.roster[viewer]&&((viewer==='self'&&t.inviter)||t.sent[viewer]))
+const pendingBadge=()=>pendingTeams().length?'<span class="chip">'+pendingTeams().length+' pending</span>':''
+function teamPage(i){
+ teamIndex=i
+ go('teamDetail')
+}
+function answerTeam(i,join){
+ const t=teamList[i]
+ if(!pendingTeams().includes(t))return
+ if(join)t.roster[viewer]=t.sent[viewer]||'Member'
+ if(viewer==='self')delete t.inviter
+ delete t.sent[viewer]
+ go('teams',join?'Joined '+t.label+'. Your private items stay private.':'Declined the invitation to '+t.label+'.')
+}
+function teamsOverview(){
+ const invites=pendingTeams().map(t=>{
+  const i=teamList.indexOf(t)
+  return `<div class="item">
+    <small>${esc(t.home)} · ${t.sent[viewer]||'Member'}</small><h3>${esc(t.label)}</h3>
+    <p>${esc(personName(t.inviter||Object.keys(t.roster).find(id=>t.roster[id]==='Owner')))} invited you.</p>
+    <div class="wrap">${btn('Join team','answerTeam('+i+',true)','primary')}${btn('Decline','answerTeam('+i+',false)')}</div></div>`
+ }).join('')
+ const memberships=activeTeams().map(t=>`
+  <div class="bar item"><div class="grow"><b>${esc(t.label)}</b>
+   <small>${esc(t.home)} · ${t.roster[viewer]}</small></div>
+   ${btn(t.roster[viewer]==='Owner'?'Manage':'View','teamPage('+teamList.indexOf(t)+')')}</div>`).join('')
+ return title('S30 · Your account','Teams','Your memberships and invitations across all organisations.',btn('Create team',"go('newTeam')",'primary','plus'))+
+  '<div class="grid"><div class="stack">'+card('<div class="bar"><h2>Invitations</h2>'+pendingBadge()+'</div><small>For '+account.email+'</small>'+(invites||empty('No pending invitations. Ask a team owner for an invite.')))+
+  '</div><div class="stack">'+card('<h2>My teams</h2>'+(memberships||empty('Create a team or accept an invitation.')))+
+  card('<h2>Who can join?</h2><p>Teams are invitation only. Membership lets you see work shared with that team. Joining keeps your own tasks, inbox and calendars private.</p><div class="wrap">'+link('settings','Personal settings','link')+'</div>')+'</div></div>'
+}
+function newTeamView(){
+ return title('S30 · Teams','Create team','Start a family group or create a team in an organisation you manage.')+
+  '<div class="narrow">'+card(`<form onsubmit="return addTeam(this)">
+   <label>Team name<input name="teamName" required maxlength="60" placeholder="e.g. Family or Client support" oninput="this.setCustomValidity('')"></label>
+   <label>Where does this team belong?<select name="home" onchange="this.form.elements.teamName.setCustomValidity('')">
+    <option>Personal or family</option><option>Harbour Co</option></select></label>
+   <div class="panel"><b>Invite only · You are the owner</b><p>You start as the only member. Invite people after creation and choose separately what to share.</p></div>
+   <div class="wrap"><button class="primary">Create team</button><button type="button" onclick="go('teams')">Cancel</button></div>
+  </form>`)+'</div>'
+}
+function addTeam(f){
+ const input=f.elements.teamName
+ const label=input.value.trim(),home=f.elements.home.value
+ if(!label || activeTeams().some(t=>t.home===home&&t.label.toLowerCase()===label.toLowerCase())){
+  input.setCustomValidity(label?'Choose a different name in this group.':'Enter a team name.')
+  input.reportValidity()
+  return false
+ }
+ teamIndex=teamList.push({label,home,roster:{[viewer]:'Owner'},sent:{}})-1
+ go('teamDetail','Team created in this demo. No spaces or tasks have been shared.')
+ return false
+}
+function inviteMember(f){
+ const t=teamList[teamIndex], person=f.elements.person.value
+ if(t.roster[viewer]!=='Owner'||!contacts[person]||t.roster[person]||t.sent[person])return false
+ t.sent[person]=f.elements.role.value
+ go('teamDetail','Sample invitation created. No email was sent.')
+ return false
+}
+function respondToSample(person,accept){
+ const t=teamList[teamIndex]
+ if(t.roster[viewer]!=='Owner'||!t.sent[person])return
+ if(accept)t.roster[person]=t.sent[person]
+ delete t.sent[person]
+ go('teamDetail',accept?contacts[person]+' joined the sample team.':'Sample invitation withdrawn.')
+}
+function teamDetails(){
+ const t=teamList[teamIndex]
+ if(!t.roster[viewer])return teamsOverview()
+ const owner=t.roster[viewer]==='Owner'
+ const roster=Object.entries(t.roster).map(([person,role])=>`<div class="bar item">
+  <div class="grow"><b>${person===viewer?esc(account.display)+' (you)':esc(contacts[person])}</b><small>${role}</small></div>
+  ${person!==viewer&&owner?btn('Edit role',"selectedMember='"+person+"';go('member')"):''}</div>`).join('')
+ const eligible=Object.fromEntries(Object.entries(contacts).filter(([key])=>!t.roster[key]&&!t.sent[key]))
+ const invite=Object.keys(eligible).length?`<form class="actionrow" onsubmit="return inviteMember(this)">
+  <label>Sample contact<select name="person">${options(eligible,'')}</select></label>
+  <label>Role<select name="role"><option>Member</option><option>Admin</option></select></label>
+  <button class="primary">Simulate invitation</button></form>`:empty('All sample contacts have been added or invited.')
+ const outstanding=Object.entries(t.sent).map(([key,role])=>`
+  <div class="item"><b>${esc(contacts[key])}</b><small>${role} · Pending</small>
+   <div class="wrap actionrow">${btn('Simulate acceptance',"respondToSample('"+key+"',true)")}${btn('Withdraw',"respondToSample('"+key+"',false)")}</div></div>`).join('')
+ return title('S30 · '+esc(t.home),esc(t.label),'Your role · '+t.roster[viewer],link('teams','All teams'))+
+  '<div class="grid"><div class="stack">'+card('<h2>Members</h2>'+roster)+teamIntake(t)+
+  card('<h2>Membership</h2>'+(owner?'<p>To leave, transfer ownership to another member using Edit role. If you’re the only member, invite someone first.</p>':
+   '<p>You can leave this team. Access through other teams and direct shares is separate.</p><div class="wrap">'+btn('Leave team',"go('leave')")+'</div>'))+
+  '</div><div class="stack">'+(owner?card('<h2>Invite someone</h2><p>Use a fictional contact. No email will be sent.</p>'+invite)+
+    (outstanding?card('<h2>Pending invitations</h2>'+outstanding):''):
+    card('<h2>Team access</h2><p>Only the team owner manages membership in this sample. Your personal spaces and task visibility settings are unchanged.</p>'))+'</div></div>'
+}
+function memberView(){
+ const t=teamList[teamIndex],person=selectedMember
+ if(t.roster[viewer]!=='Owner'||!t.roster[person])return teamDetails()
+ return title('S30 · '+esc(t.label),esc(contacts[person]),'Current role · '+t.roster[person])+
+  '<div class="narrow">'+card(`<form onsubmit="return changeMember(this)">
+   <label>Membership<select name="role" onchange="describeRole(this.form)">
+   ${options({Member:'Member',Admin:'Admin',Owner:'Transfer ownership',remove:'Remove from team'},t.roster[person])}</select></label>
+   <div class="panel" aria-live="polite">Choose the role you want this member to have.</div>
+   <div class="wrap"><button class="primary">Save role</button><button type="button" onclick="go('teamDetail')">Cancel</button></div>
+  </form>`)+'</div>'
+}
+function describeRole(f){
+ const role=f.elements.role.value
+ f.querySelector('.panel').textContent={
+  Member:'Team access continues without administration rights.',
+  Admin:'Admins can manage team preferences. Task access still depends on sharing.',
+  Owner:'You will become a member. Only the new owner can manage this roster.',
+  remove:'Access through this team will end. Separate direct shares remain in place.'
+ }[role]
+ f.querySelector('.primary').textContent=role==='Owner'?'Confirm transfer':role==='remove'?'Confirm removal':'Save role'
+}
+function changeMember(f){
+ const t=teamList[teamIndex],role=f.elements.role.value
+ if(t.roster[viewer]!=='Owner'||!t.roster[selectedMember]||selectedMember===viewer)return false
+ if(role==='remove')removeFromTeam(t,selectedMember)
+ else{
+  if(role==='Owner')t.roster[viewer]='Member'
+  t.roster[selectedMember]=role
+ }
+ go('teamDetail','Membership updated in this demo.')
+ return false
+}
+function leaveView(){
+ const t=teamList[teamIndex]
+ if(!t.roster[viewer]||t.roster[viewer]==='Owner')return teamDetails()
+ return title('S30 · Teams','Leave '+esc(t.label)+'?',esc(t.home))+
+  '<div class="narrow">'+card('<h2>Check your access</h2><p>You will lose access granted by this team. There are no tasks to reassign in this sample. You will need a new invitation to rejoin.</p><div class="wrap">'+btn('Confirm leave','leaveTeam()','primary')+btn('Cancel',"go('teamDetail')")+'</div>')+'</div>'
+}
+function leaveTeam(){
+ const t=teamList[teamIndex]
+ if(!t.roster[viewer]||t.roster[viewer]==='Owner')return
+ removeFromTeam(t,viewer)
+ go('teams','You left '+t.label+'. Other memberships and direct shares are unchanged.')
+}
+// Walkthrough only. Each sample account has its own in-memory work and preferences.
+// Fictional, per-profile connections. The walkthrough never requests a token.
+const sourceTypes={
+ mail:{label:'Email',action:'Add email',icon:'inbox',help:'Gmail and Outlook inboxes',heading:'Inboxes and folders',permission:'Read selected mail for private review. Sending and deleting are disabled.'},
+ calendar:{label:'Calendar',action:'Add calendar',icon:'calendar',help:'Google and Microsoft calendars',heading:'Calendars',permission:'Read events for your agenda and availability. No event changes.'},
+ go:{label:'Go',action:'Connect Go',icon:'actions',help:'Assigned tasks in LiveRem and other workspaces',heading:'Go workspaces',permission:'Read project tasks in selected workspaces. Only tasks assigned to you appear here. No changes in Go.'},
+ jira:{label:'Jira',action:'Connect Jira',icon:'projects',help:'Issues from selected projects',heading:'Projects',permission:'Read assigned issues from selected projects. No transitions.'}
+}
+const sourceAccounts={
+ google:['studio@example.test','home@example.test'],
+ microsoft:['harbour@example.test','workshop@example.test'],
+ go:['alex@example.test','alex.work@example.test'],
+ jira:['harbour.example.test','studio.example.test']
+}
+const sources=()=>profiles[viewer].sources??=[]
+const ownerKeys=()=>profiles[viewer].capturedKeys??=new Set()
+const connected=(kind)=>sources().filter(c=>c.kind===kind)
+const calendarLinks=()=>connected('calendar').filter(c=>!c.paused)
+const sourceTitle=c=>({google:c.kind==='mail'?'Gmail':'Google Calendar',microsoft:c.kind==='mail'?'Outlook':'Microsoft 365',go:'Go',jira:'Jira'}[c.provider])
+const sourceKey=c=>[c.kind,c.provider,c.id].join('/')
+const accountName=c=>sourceTitle(c)+' · '+sourceAccounts[c.provider][c.id]
+const sourceSpaces=c=>c.spaces.length?c.spaces.map(name).join(' + '):'All my work only'
+const inSourceScope=c=>scope<0||c.spaces.includes(scope)
+const routeFor=(c,j)=>c.custom?.[j]||c
+const collectionSummary=(c,j)=>{
+ const rule=routeFor(c,j)
+ return '<small>'+collections(c)[j]+' · '+sourceSpaces(rule)+(c.kind==='calendar'?(rule.busy?' · Counts as busy':' · Display only'):'')+'</small>'
+}
+let sourceDraft=null
+function collections(c){
+ if(c.kind==='go')return c.id===0?['LiveRem','Harbour Co']:['Workshop','LiveRem']
+ if(c.kind==='jira')return ['Delivery','Customer support']
+ if(c.kind==='calendar')return ['Primary','Team events','Public holidays']
+ return c.provider==='google'?['Inbox','Starred','Receipts']:['Inbox','Flagged','Shared inbox']
+}
+function sourceTile(k){
+ const t=sourceTypes[k]
+ return `<button class="source-tile" aria-label="${t.action}" onclick="startSource('${k}')"><span class="source-mark">${icon(t.icon)}</span><span class="grow">${t.action}<small>${t.help}</small></span>${icon('plus')}</button>`
+}
+function sourceSummary(c,i){
+ return `<div class="item"><div class="row"><span class="source-mark">${icon(sourceTypes[c.kind].icon)}</span>
+ <div class="grow"><b>${accountName(c)}</b><small>${sourceTypes[c.kind].heading} · ${c.picks.length} selected</small></div>
+ <span class="chip">${c.paused?'Paused':'Connected'}</span></div>
+ <div class="actionrow">${c.picks.map(j=>collectionSummary(c,j)).join('')}</div>
+ <div class="wrap actionrow">${c.paused?'':btn(c.kind==='calendar'?'View calendar':'Review items',"showSourceItems("+i+")",'link')}
+ ${btn('Manage','editSource('+i+')')}${btn(c.paused?'Resume':'Pause','toggleSource('+i+')')}${btn('Disconnect','removeSource('+i+')','link')}</div></div>`
+}
+function connectionsView(){
+ const list=sources()
+ return title('S31 · Only you','Connections','Add as many accounts as you need. These examples stay in this tab.',captureDraft?btn('Return to capture',"go('capture')"):'')+
+ '<div class="grid source-grid"><div class="stack">'+card('<h2>Add a connection</h2><div class="stack actionrow">'+Object.keys(sourceTypes).map(sourceTile).join('')+'</div>')+
+ card('<h2>Who can see this?</h2><p>Only you. Linking an account to a shared space keeps the original messages, appointments and tasks private.</p>')+'</div><div class="stack">'+
+ card('<div class="bar"><h2>My connections</h2><span class="chip">'+list.length+' linked</span></div>'+(list.map(sourceSummary).join('')||empty('Choose a source to see its inboxes, calendars or workspaces here. Your sign-in account is separate.')))+
+ '<div class="wrap">'+link('inbox','Inbox')+link('calendar','Calendar')+btn('Review sources',"showSourceItems(-1)")+'</div></div></div>'
+}
+function startSource(kind){
+ const provider=['mail','calendar'].includes(kind)?'google':kind
+ sourceDraft={kind,provider,id:0,picks:[0],spaces:scope<0?[]:[scope],busy:true,paused:false,edit:-1}
+ go('connect')
+}
+function editSource(i){
+ sourceDraft={...sources()[i],edit:i}
+ go('routing')
+}
+function providerChoices(c){
+ if(c.kind==='go')return {go:'Go · Tasks assigned to me'}
+ if(c.kind==='jira')return {jira:'Jira Cloud'}
+ return c.kind==='mail'?{google:'Google · Gmail',microsoft:'Microsoft · Outlook'}:{google:'Google Calendar',microsoft:'Microsoft 365'}
+}
+function sourceAccountOptions(provider){
+ return options(Object.fromEntries(sourceAccounts[provider].map((v,i)=>[i,v])),String(sourceDraft.id))
+}
+function swapProvider(f){
+ sourceDraft.provider=f.elements.provider.value
+ sourceDraft.id=0
+ f.elements.account.innerHTML=sourceAccountOptions(sourceDraft.provider)
+}
+function connectionSetup(){
+ const c=sourceDraft
+ if(!c)return connectionsView()
+ const t=sourceTypes[c.kind]
+ return title('S31 · 1 of 2',t.action,'Simulated consent · No real credentials or network requests.')+
+ '<div class="narrow">'+card(`<form id="connect" onsubmit="return consentSource(this)">
+ <label>Provider<select name="provider" onchange="swapProvider(this.form)">${options(providerChoices(c),c.provider)}</select></label>
+ <label>Sample ${c.kind==='jira'?'site':'account'}<select name="account">${sourceAccountOptions(c.provider)}</select></label>
+ <div class="panel"><b>Read only</b><p>${t.permission}</p></div>
+ ${c.kind==='go'?'<p>In Go you choose the workspaces this account can access. Connect again to use a different account.</p>':''}
+ <div class="wrap actionrow"><button class="primary">${c.kind==='go'?'Continue with Go':'Continue'}</button><button type="button" onclick="go('connections')">Cancel</button></div></form>`)+'</div>'
+}
+function consentSource(f){
+ const c=sourceDraft
+ c.id=Number(f.elements.account.value)
+ const existing=sources().findIndex(a=>sourceKey(a)===sourceKey(c))
+ if(existing>=0){
+  sourceDraft={...sources()[existing],edit:existing}
+  go('routing','This account is already connected. Update its selections here.')
+ }else go('routing')
+ return false
+}
+function routeChecks(key,items,selected){
+ return items.map((label,i)=>`<label class="check"><input type="checkbox" name="${key}" value="${i}" ${selected.includes(i)?'checked':''}>${label}</label>`).join('')
+}
+function customRoutes(c){
+ return collections(c).map((item,j)=>{
+  const rule=routeFor(c,j),custom=Boolean(c.custom?.[j])
+  return `<div class="item" data-route="${j}" ${c.picks.includes(j)?'':'hidden'}>
+   <label class="check"><input type="checkbox" name="custom${j}" ${custom?'checked':''} onchange="this.parentNode.nextElementSibling.hidden=!this.checked">Custom settings for ${item}</label>
+   <fieldset ${custom?'':'hidden'}><legend>${item} · Spaces</legend>
+   ${routeChecks('map'+j,spaces.map((s,i)=>name(i)+' · '+esc(s.owner)),rule.spaces)}
+   ${c.kind==='calendar'?'<label class="check"><input type="checkbox" name="busy'+j+'" '+(rule.busy?'checked':'')+'>Use for availability</label>':''}
+   </fieldset></div>`
+ }).join('')
+}
+function sourceRouting(){
+ const c=sourceDraft
+ if(!c)return connectionsView()
+ const t=sourceTypes[c.kind]
+ return title('S32 · '+(c.edit<0?'2 of 2':'Manage'),accountName(c),'Read only · Sample data')+
+ '<div class="narrow">'+card(`<form id="routing" onsubmit="return saveSource(this)">
+ <fieldset onchange="this.form.querySelectorAll('[data-route]')[event.target.value].hidden=!event.target.checked"><legend>${t.heading}</legend>${routeChecks('pick',collections(c),c.picks)}
+ <small>${c.kind==='go'?'Tasks assigned to me · Tasks board only':c.kind==='calendar'?'Show each selected calendar once in your agenda.':'Review individual items before adding them to your private Inbox.'}</small></fieldset>
+ <fieldset><legend>Link to spaces</legend>${routeChecks('mapped',spaces.map((s,i)=>name(i)+' · '+esc(s.owner)),c.spaces)}
+ <small>Choose any number, or leave blank for All my work. This only changes your own view.</small></fieldset>
+ ${c.kind==='calendar'?'<label class="check"><input type="checkbox" name="busy" '+(c.busy?'checked':'')+'>Use for availability across all spaces</label>':''}
+ <fieldset><legend>Optional exceptions</legend>${customRoutes(c)}</fieldset>
+ <p role="alert" hidden class="notice">Select at least one item above.</p>
+ <div class="wrap"><button class="primary">${c.edit<0?'Connect account':'Save changes'}</button>
+ <button type="button" onclick="go('${c.edit<0?'connect':'connections'}')">${c.edit<0?'Back':'Cancel'}</button></div></form>`)+'</div>'
+}
+function saveSource(f){
+ const read=key=>Array.from(f.querySelectorAll('[name='+key+']:checked'),el=>Number(el.value))
+ const {edit,...c}=sourceDraft
+ c.picks=read('pick')
+ if(!c.picks.length){
+  f.querySelector('[role=alert]').hidden=false
+  f.querySelector('[name=pick]').focus()
+  return false
+ }
+ c.spaces=read('mapped')
+ c.busy=Boolean(f.elements.busy?.checked)
+ c.custom={}
+ for(const j of c.picks){
+  if(f.elements['custom'+j].checked)c.custom[j]={spaces:read('map'+j),busy:Boolean(f.elements['busy'+j]?.checked)}
+ }
+ if(edit<0)sources().push(c)
+ else sources()[edit]=c
+ sourceDraft=null
+ go('connections',accountName(c)+(edit<0?' connected.':' updated.')+(c.paused?' Still paused.':c.kind==='calendar'?' Check Calendar for events.':' Review items to capture one privately.'))
+ return false
+}
+function toggleSource(i){
+ const c=sources()[i]
+ c.paused=!c.paused
+ go('connections',c.paused?'Paused. New items and events are hidden.':'Resumed with the same selections.')
+}
+function removeSource(i){
+ sourceDraft={...sources()[i],edit:i}
+ go('disconnect')
+}
+function disconnectView(){
+ const c=sourceDraft
+ if(!c||c.edit<0)return connectionsView()
+ return title('S31 · Remove connection','Disconnect '+accountName(c)+'?','Only this connection will be removed.')+
+ '<div class="narrow">'+card('<p>Its previews and calendar events disappear. Your private captures stay in your Inbox. Nothing changes at the provider.</p><div class="wrap">'+btn('Confirm disconnect','disconnectSource()','primary')+link('connections','Cancel')+'</div>')+'</div>'
+}
+function disconnectSource(){
+ sources().splice(sourceDraft.edit,1)
+ sourceDraft=null
+ go('connections','Connection removed. Other accounts are unchanged.')
+}
+let reviewSource=-1
+const previews={
+ mail:['Can we confirm the venue?','Please check the revised agenda','Invoice for December'],
+ go:['Review the onboarding checklist','Confirm the release date'],
+ jira:['Review the mobile layout','Check the support queue']
+}
+function showSourceItems(i){
+ reviewSource=i
+ if(i>=0)scope=-1
+ go(i>=0&&sources()[i].kind==='calendar'?'calendar':'sources')
+}
+function itemKey(c,j){return sourceKey(c)+'/'+collections(c)[j]+'/42'}
+function collectItem(i,j){
+ const c=sources()[i]
+ if(!c||c.paused||!c.picks.includes(j)||ownerKeys().has(itemKey(c,j)))return
+ const mapping=routeFor(c,j).spaces
+ const s=mapping.length===1?mapping[0]:mapping.includes(scope)?scope:-1
+ inbox.push({s,t:previews[c.kind][j],origin:c.kind,source:accountName(c)+' · '+collections(c)[j]})
+ ownerKeys().add(itemKey(c,j))
+ go('inbox','Captured privately. Nothing changed at the source.')
+}
+function sourceItems(){
+ const rows=sources().map((c,i)=>{
+  if(c.paused||c.kind==='calendar'||(reviewSource>=0&&reviewSource!==i))return ''
+  const items=c.picks.filter(j=>inSourceScope(routeFor(c,j))).map(j=>`<div class="bar item"><div class="grow">${collectionSummary(c,j)}<b>${previews[c.kind][j]}</b></div>
+   ${ownerKeys().has(itemKey(c,j))?'<span class="chip">Captured</span>':btn('Capture privately','collectItem('+i+','+j+')')}</div>`).join('')
+  return items?card('<h2>'+accountName(c)+'</h2>'+items):''
+ }).join('')
+ return title('S07 · Only you','Connected inboxes','Selected email folders, Go tasks and Jira issues. Choose what to bring into your Inbox.',link('connections'))+
+ '<div class="wrap">'+(reviewSource>=0||scope>=0?btn('Show all sources','scope=-1;showSourceItems(-1)'):'')+btn('Add email',"startSource('mail')")+btn('Connect Go',"startSource('go')")+link('inbox','My Inbox')+'</div>'+
+ '<div class="stack actionrow">'+(rows||card('<p>No active inboxes here. Connect an account to review sample items.</p>'))+'</div>'
+}
+function externalEvents(){
+ return calendarLinks().flatMap(c=>c.picks.map(j=>{
+  const [time,t]=[['11:00','Planning call'],['09:50','Team briefing'],['16:30','Holiday office closure']][j]
+  const rule=routeFor(c,j)
+  return [time,t,rule.spaces[0]??-1,{...c,spaces:rule.spaces,busy:rule.busy},collections(c)[j]]
+ }))
+}
+function calendarAccounts(){
+ const links=connected('calendar')
+ return card('<div class="bar"><h2>My calendars</h2>'+btn('Add calendar',"startSource('calendar')",'link','plus')+'</div>'+
+  links.map(c=>'<div class="item"><b>'+accountName(c)+'</b>'+(c.paused?'<small>Paused'+(c.picks.some(j=>routeFor(c,j).busy)?' · Availability unknown':'')+'</small>':c.picks.map(j=>collectionSummary(c,j)).join(''))+btn('Manage','editSource('+sources().indexOf(c)+')','link')+'</div>').join('')+
+  '<div class="wrap actionrow">'+link('connections','All connections','link')+'</div>')
+}
+
+const profiles={self:{spaces,events,tasks,inbox,wait,dated,files,account,step}}
+for(const [id,display] of Object.entries(contacts)){
+ const personal={name:'Personal',owner:'My own',colour:'#b2a1e1'}
+ const work={name:'Operations',owner:'Harbour Co',colour:'#65b9a5',shared:true,manual:'review',automatic:'private',binding:'ops'}
+ profiles[id]={
+  spaces:id==='riley'?[work,personal]:[personal],
+  events:[['10:00','Morning planning',0]],
+  tasks:[{t:'Call the workshop to confirm delivery',ctx:'Phone · 10 min · Low energy',s:0,state:'Ready'}],
+  inbox:[],wait:[],dated:[],files:[],step:0,
+  account:{...account,display,email:id+'@example.test'}
+ }
+}
+const personName=id=>profiles[id].account.display
+let viewer='self', webUser=null, webProvider='', platform='windows'
+function selectProfile(id){
+ profiles[viewer].step=step
+ viewer=id
+ ;({spaces,events,tasks,inbox,wait,dated,files,account,step}=profiles[id])
+ contacts=Object.fromEntries(Object.keys(profiles).filter(key=>key!==id).map(key=>[key,personName(key)]))
+ scope=-1
+ edit=-1
+ demoSpace=selectedTask=current=teamIndex=resetStage=0
+ selectedMember=''
+ reader='alex'
+ sourceDraft=null
+ reviewSource=-1
+ captureDraft=null
+}
+function setPlatform(next){
+ if(next===platform)return
+ const switchSession=platform==='web'||next==='web'
+ platform=next
+ document.getElementById('frame').classList.toggle('phone',next==='android')
+ for(const el of document.querySelectorAll('.toggle'))el.setAttribute('aria-pressed',String(el.id===next))
+ if(switchSession){
+  selectProfile(next==='web'&&webUser?webUser:'self')
+  go('today')
+ }
+}
+function webLogin(id){
+ if(!Object.hasOwn(profiles,id))return
+ webProvider=document.querySelector('.providers select').value
+ webUser=id
+ selectProfile(id)
+ go(incoming().length?'inbox':'today','Signed in to the Web demo as '+account.display+'.')
+}
+function signOutWeb(){
+ webUser=null
+ selectProfile('self')
+ go('today')
+}
+function loginScreen(){
+ const choice=id=>`<button class="login-choice" onclick="webLogin('${id}')">
+   <span class="avatar">${esc(Array.from(personName(id))[0].toUpperCase())}</span>
+   <span class="grow"><b>${esc(personName(id))}</b><small>${profiles[id].account.email}</small></span>
+   <span aria-hidden="true">→</span></button>`
+ return `<main class="web-login"><section class="welcome">
+   <div class="brand">${icon('logo')}Closing the Loops</div>
+   <div><div class="caption">Web · Interactive preview</div>
+   <h1 tabindex="-1">Pick up where you left off.</h1>
+   <p>See today’s calendar, capture a thought or send a request to a teammate.</p></div>
+   <small>FierceSpeed</small></section>
+   <section class="login-pane"><h2>Sign in to the demo</h2>
+    <p>Choose a sample account. No real credentials are needed.</p>
+    <div class="providers"><label>Sign-in method<select aria-label="Demo sign-in method"><option>Google</option><option>Microsoft</option><option>Email</option></select></label></div>
+    ${choice('self')}${choice('riley')}${choice('peta')}
+    <details><summary>More sample accounts</summary>${choice('mika')}${choice('chris')}</details>
+    <div class="panel"><b>Try two accounts</b><p>Sign in as Jamie, send Riley a capture, then sign out and choose Riley to review it. Refreshing clears this tab’s sample data.</p></div>
+   </section></main>`
+}
+function webHeader(){
+ return platform==='web'?`<div class="web-session bar"><span>Web demo · ${esc(webProvider)} · <b>${esc(account.display)}</b></span>${btn('Sign out','signOutWeb()','link')}</div>`:''
+}
+
+const views={
+ connections:connectionsView,
+ connect:connectionSetup,
+ routing:sourceRouting,
+ disconnect:disconnectView,
+ sources:sourceItems,
+ settings:personalSettings,
+ resetPage:resetWalkthrough,
+ device:devicePreview,
+ teams:teamsOverview,
+ newTeam:newTeamView,
+ teamDetail:teamDetails,
+ member:memberView,
+ leave:leaveView,
+ sharing:spaceDemo,
+ publish:publishForm,
+ today:()=>title('Monday · 09:37','Today','14 December · Auckland',btn(busyPaused()?'Availability unknown':gapMinutes()+' min available',"go('calendar')",'','waiting'))+
+ '<div class="grid daily"><div class="stack">'+agenda()+card('<div class="bar"><h2>Private Inbox</h2><span class="chip">'+inbox.length+' to clarify</span></div><p>'+(inbox.length?esc(inbox[0].t):'All captured items processed.')+'</p><div class="wrap">'+(inbox.length?btn('Clarify next →','startClarify(0)','link'):link('done','View Done','link'))+'</div>'+(incoming().length?link('inbox',incoming().length+' from teammates','link'):''))+
+ '</div><div class="stack">'+feature()+card('<h2>Check in</h2>'+[['waiting','Waiting For',wait.filter(visible).length+' open'],['projects','Projects','Check next moves'],['review','Weekly Review',step+' of 11 · '+reviewSchedule()],['sharing','Task visibility','Try private email']].map(([k,t,n])=>'<div class="bar item">'+link(k,t,'link')+'<small>'+n+'</small></div>').join(''))+'</div></div>',
+ calendar:()=>title('S24 · Monday 14 December','Calendar','Today’s timetable and all dated actions · sample calendars')+'<div class="grid">'+agenda(true)+'<div class="stack">'+calendarAccounts()+card('<h2>Before the next event</h2><p>'+(busyPaused()?'Availability is unknown while a busy calendar is paused.':untilNext()+' minutes until '+nextEventTime()+', with '+account.buffer+' minutes set aside to get ready.')+'</p><div class="wrap">'+link('today','See what fits','primary')+'</div>')+card('<h2>Local spaces included in availability</h2>'+[...new Set(events.map(e=>e[2]))].map(i=>'<div class="item row">'+dot(i)+name(i)+'</div>').join(''))+'</div></div>',
+ lists:()=>title('Navigation','Lists','Choose a list or manage your spaces.')+card(['connections','teams','settings','actions','projects','waiting','done','note','review','spaces','sharing'].map(k=>'<div class="item bar">'+link(k,labels[k],'link')+'<span>→</span></div>').join('')),
+ actions:()=>title('S10','Next Actions','Ready and active work in this view.')+card(taskRows(false)),
+ done:()=>title('S12','Done','Monday 14 December · Your completions',link('projects','Check projects'))+card(taskRows(true)),
+ projects:()=>title('S13','Projects','Outcomes and their current reminders.')+card([...tasks,...wait,...dated].filter(a=>a.project&&visible(a)).map(a=>'<div class="item"><h2>'+esc(a.project)+'</h2><p>'+(a.state==='Done'?'Needs next action or confirmation of the outcome.':a.who?'Waiting for '+esc(a.who)+' · '+esc(a.t):esc(a.t))+'</p></div>').join('')||empty('No projects in this view.')),
+ waiting:()=>title('S15','Waiting For','Private follow-ups · No messages are sent.')+card(wait.filter(visible).map(a=>'<div class="item"><h2>'+esc(a.t)+'</h2><p>'+esc(a.who)+' · '+name(a.s)+'</p>'+taskBadge(a)+'</div>').join('')||empty('Nothing outstanding in this view.')),
+ capture:captureView,
+ requestPreview,
+ inbox:inboxView,
+ clarify:()=>title('S08 · Private capture','Is there an action here?','Decide what this means before choosing a list.')+card('<h2>'+esc(inbox[current]?.t||'')+'</h2><div class="wrap">'+btn('Yes, define it',"go('move')",'primary')+btn('Someday / Maybe',"file('Someday / Maybe')")+btn('Reference',"file('Reference')")+btn('Discard',"file('Trash')")+'</div><details><summary>Revisit on a date</summary><form onsubmit="return reconsider(this)"><label>Bring back for a decision<input type="date" name="date" required min="2026-12-15" value="2026-12-21"></label><button>Set reminder</button></form></details>')+link('inbox','Back to Inbox','link'),
+ note:()=>title('S18–S20','Filed items','Sample destinations for non-actionable captures.')+card(files.map(a=>'<div class="item"><b>'+esc(a.t)+'</b><small>'+name(a.s)+' · '+a.dest+'</small></div>').join('')||empty('No items filed yet.'))+link('inbox','Back to Inbox','link'),
+ move:()=>title('S09','What moves this forward?',esc(inbox[current]?.t||''))+card('<form onsubmit="return clarify(this)"><label>Project outcome, if several steps are needed<input maxlength="140" name="project" placeholder="Trip permission returned"></label><label>Next action or promised result<input required maxlength="160" name="step" placeholder="Text Jo for the permission form"></label><div class="wrap"><label class="grow">Context<select name="ctx"><option>Phone</option><option>Computer</option><option>Home</option><option>Anywhere</option></select></label><label class="grow">Home<select name="space">'+selectSpace(inbox[current]?.s??-1)+'</select></label></div><label>Decision<select name="route" onchange="this.form.elements.day.parentNode.style.display=this.value===\'day\'?\'grid\':\'none\';this.form.elements.day.required=this.value===\'day\';this.form.elements.who.required=this.value===\'wait\';this.form.elements.who.parentNode.style.display=this.value===\'wait\'?\'grid\':\'none\'"><option value="ready">Keep on Next Actions</option><option value="quick">Took two minutes · Already done</option><option value="wait">Already asked · Waiting For</option><option value="day">Only on a specific day</option></select></label><label style="display:none">Day<input type="date" name="day" value="2026-12-14" min="2026-12-14"></label><label style="display:none">Waiting for whom?<input name="who" maxlength="80"></label><button class="primary">Save decision</button></form>'),
+ review:()=>title('S23 · All my work','Weekly Review',reviewSchedule()+' · Checking a step only advances this walkthrough.')+card('<div class="bar"><span class="chip">'+(step<3?'Get clear':step<9?'Get current':step<11?'Get creative':'Wrap up')+'</span><small>'+step+' of 11 checked</small></div><progress max="11" value="'+step+'"></progress>'+(step<11?'<h2>'+review[step][0]+'</h2><p>'+review[step][1]+'</p><div class="wrap">'+btn('Checked · Next','step++;go(\'review\')','primary')+(step?btn('Previous','step--;go(\'review\')'):'')+link('today','Leave and resume')+'</div>':'<h2>Check what remains</h2><p>'+inbox.length+' private captures and '+incoming().length+' requests to review.</p><div class="wrap">'+link('inbox')+btn('Start again','step=0;go(\'review\')')+'</div>')),
+ spaces:()=>title('S27','My spaces','Personal and organisation spaces in this sample.',btn('New space','startEdit(-1)','primary','plus'))+card(spaces.map((s,i)=>'<div class="item bar">'+dot(i)+'<div class="grow"><b>'+esc(s.name)+'</b><small>'+esc(s.owner)+(s.shared?' · Shared space':' · Only you')+'</small></div>'+(s.shared?btn('Task visibility','sharingHome('+i+')','link'):'')+btn('View','changeScope('+i+')')+btn('Edit','startEdit('+i+')')+'</div>').join(''))+empty('Mapping a mailbox or calendar does not grant anyone access. Sharing has a separate audience preview.')+link('connections','Manage connections','link'),
+ editor:()=>{
+ const s=spaces[edit]||{name:'',owner:'My own',colour:'#65b9a5'}
+ return title('S28',edit<0?'New space':'Edit space','Sample readers only · No external access')+card('<form onsubmit="return saveSpace(this)"><label>Owner<select name="owner" '+(edit<0?'':'disabled')+'><option>My own</option><option '+(s.owner==='Harbour Co'?'selected':'')+'>Harbour Co</option></select></label><label>Space name<input required name="label" maxlength="55" value="'+esc(s.name)+'"></label><label>Colour<input type="color" name="colour" style="height:46px;width:88px" value="'+s.colour+'"></label>'+settingsFor(s)+'<div class="wrap"><button class="primary">Save space</button><button type="button" onclick="go(\'spaces\')">Cancel</button></div></form>')
+ }
+}
+if(location.hash==='#web')setPlatform('web')
+else if(location.hash==='#connections')go('connections')
+else render()
+</script>
+</body>
+</html>

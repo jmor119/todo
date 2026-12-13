@@ -1,0 +1,102 @@
+# Closing the Loops
+
+[![Build, test and release](https://github.com/jmor119/todo/actions/workflows/ci.yml/badge.svg)](https://github.com/jmor119/todo/actions/workflows/ci.yml)
+
+**A FierceSpeed app · Capture it. Know what’s next.**
+
+**Version 0.1 · private pilot.** A working task app for web, Windows and Android. Capture a thought, decide its next action and choose work that fits the time before your next commitment. Start with an empty list. The [delivery checklist](TODO.md) distinguishes working features, tests and release work still to do.
+
+## Run the application
+
+Use Node 22.18 or later in the Node 22 line and Go 1.26. Put the Firebase test web configuration in `private/todo-test-3e90b.json`. It needs the public `projectId`, `appId` and `apiKey` from the registered test web app. Keep Admin SDK credentials outside the repository. The test suites use synthetic accounts and require no private configuration.
+
+From the repository root run
+
+```sh
+npm ci --ignore-scripts
+npm start
+```
+
+Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts.
+
+### Personal work and organisations
+
+Start in **Personal**. Under **Manage** create an organisation or join with an invitation code. Owners can invite a verified email and manage members. Give the code to that person privately. Codes expire in 24 hours and work once. Switch organisations from the header. The selected list, spaces, calendar and review are private to your membership, including when you own an organisation. Shared tasks and cross-organisation calendar aggregation are planned.
+
+### Work through a list
+
+1. Choose **Capture** or press **C**. Type a thought. Select **+ New space** to name a grouping now, or leave it unfiled.
+2. Choose **Clarify**. Identify a physical action, optional project outcome, context, effort and priority. File information as Reference, incubate it, record a wait or choose Done after doing a two-minute action.
+3. Add a timed appointment under **Calendar**. In **Today**, adjust the time available, context and energy. Press **Ctrl+K** to search. Start, pause, resume, complete or reopen work and inspect its history.
+4. Use **All lists** for Tickler, Someday / Maybe, Trash and Settings. The Weekly Review saves progress across sessions.
+5. Under **Connections**, review a selected email subject, import a one-off calendar export, or review [assigned Go tasks](docs/LIVEREM-GO.md). These imports are user-initiated.
+
+**Storage and recovery** — Sessions live in memory and expire after 15 minutes idle or 55 minutes total. Sign out on a shared computer. The offline shell contains no private work. The development server keeps `private/lists.enc` and its separate key file in the same local directory. Protect the OS account and back up both files securely. An administrator with access to both can read local data. The cloud API uses Firestore with version checks. Use **Refresh** to reconcile changes from another device. Exported JSON is plaintext. Restoring a backup replaces the current list after confirmation. Legacy browser and Markdown records stay untouched and are never assigned automatically to a new account.
+
+## Build and test
+
+```sh
+npm run build
+npm test
+npx playwright install chromium
+npm run test:ui
+cd api
+go test -race ./...
+```
+
+The automated UI suite exercises the real app, independent of the design walkthrough. [Build, deployment and rollback instructions](docs/RELEASE.md) include Windows and Android packaging, Firebase setup, CI/CD and the local MCP process.
+
+## Try the design walkthrough
+
+Open [the interactive screen walkthrough](docs/screens.html) locally in a browser. Select **Web** for a sample sign-in or **Windows** and **Android** to compare layouts. Try **Why this action?**, **Start → Done**, **Inbox → Clarify**, **Weekly Review** and **Manage spaces → New space**. On a phone, use **Lists** for Review and My spaces. The sample uses fictional data and forgets edits on refresh. GitHub displays the HTML source, so open the local file to interact.
+
+**Try Connections** — choose **Connections** in the sidebar, under **Settings** or in **Lists** on a phone. Capture also has a shortcut that preserves your draft. Everything in the walkthrough is simulated. No sign-in, email, calendar or Go account is contacted.
+
+- **Add email** → Google or Microsoft → choose an account → **Continue**. Select inboxes and folders, choose spaces, then **Connect account → Review items → Capture privately**. Find all connected mail and assigned work under **Inbox → Review sources**.
+- **Add calendar** → choose a provider and account → include **Team events** → select two spaces → **Connect account → View calendar**. The 09:50 briefing appears once. Under **Manage → Optional exceptions**, give Team events its own spaces or turn off availability to keep it visible without blocking time.
+- **Connect Go → Continue with Go** → choose one or more workspaces → **Connect account → Review items**. Repeat with the second sample account. Each workspace can have its own destination. **Connect Jira** works by site and project.
+
+**Capture for yourself** — type a note, pick an existing space or choose **New space → Create and select**. Save it privately and try **Clarify**. You can also leave it unfiled.
+
+**Capture for a teammate** — choose **Web → Riley Quinn → Capture → A teammate**. In **Service delivery**, select Jamie Taylor, write a note and choose **Review request → Send request**. Sign out and choose Jamie in the same tab. Under **Inbox → From teammates**, choose a space, then **Add to my Inbox** or **Dismiss**. Accepting the note leaves the next action up to Jamie. Use **Teams → View** or **Manage** to choose who may send you captures. Refresh resets both accounts.
+
+**Personal settings and teams** — select **Settings** or the gear in the header. Edit the display name, calendar buffer or Weekly Review reminder, then check **Today**. **Reset password** walks through a simulated email and reset link without collecting credentials. Choose **Manage teams** to accept or decline invitations, create a personal or company team, invite a sample contact and manage roles. **Teams** and **Settings** also appear under **Lists** on a phone.
+
+**Try task privacy** — on Today or under Lists choose **Task visibility → Simulate private email → Edit visibility**. Choose **Alex only**, enter a shared title, then compare Alex’s and Sam’s previews. **Edit defaults** lets you change how new manual and automatic tasks are handled in that space.
+
+## Start here
+
+| Question | Document |
+| --- | --- |
+| Where do I connect an account? | [Web sign-in, connections and capture walkthroughs](docs/SCREENS.md#the-everyday-experience) |
+| Which screens will we build? | [39 screens and guided steps, platform layouts and test journeys](docs/SCREENS.md) |
+| How does the book translate into decisions? | [Processing diagram, weekly review and chapter guide](docs/WORKFLOWS.md) |
+| Will my team see tasks created from email? | [Defaults, per-task fields and automatic rules](docs/SPACES.md#task-visibility-in-a-public-space) |
+| Can I design my own spaces? | [Personal and organisation configuration, sharing and lifecycle](docs/SPACES.md) |
+| What will we build first? | [Product plan, name and milestones](docs/PLAN.md) |
+| How much will it cost to run? | [Cost comparison and usage assumptions](docs/COSTS.md) |
+| Who can see a task, a calendar event or an AI suggestion? | [Access model and technical design](docs/ARCHITECTURE.md) |
+| How will the Go Tasks board connect? | [OAuth, workspace selection and sync tests](docs/LIVEREM-GO.md) |
+| How should Claude help? | [Project instructions](CLAUDE.md) and [example prompts](CLAUDE_COMMANDS.md) |
+
+## Planned full experience
+
+1. **Capture** a fragment, a voice note or a selected message into a private Inbox.
+2. **Clarify** the outcome and the next visible action. Do a short action now, delegate it, keep it ready, or choose a date when the date matters.
+3. **Review Today** across every selected account. See fixed commitments, follow-ups and a suggested action that fits your context, time and energy.
+4. **Start or finish** an action. Starting is optional. Done records who finished it and when. Review the history by day, category or project.
+5. **Review weekly** to find stalled projects, overdue handoffs and ideas worth activating.
+
+Start without a space or create your own. Each organisation manages its own spaces. One account can supply several private or shared spaces. Connecting a calendar grants the owner a view of events. Sharing a category gives a named person or team access only to eligible tasks and their approved fields. Personal email can create tasks in your view of a shared space without revealing them to anyone else. These are separate permissions.
+
+## Implementation and planned services
+
+The pilot uses one web interface, a Windows WebView2 host and an Android WebView host. The Go service targets request-billed Cloud Run, with Firebase Authentication, Firestore and Hosting separated by environment. Firebase email authentication is configured. Hosted storage and the API deployment are pending. A local MCP process can expose one authorised space to a client. Full remote MCP, team permissions and voice commands remain planned. The first version can recommend work without paying for an AI call. Team administrators can later enable a cloud model or a local endpoint. Tally handles optional timesheets.
+
+The public product pages belong in the existing FierceSpeed site in Chronological. The public **Open web app** link will lead to a separate signed-in Firebase Hosting site for the full task app. All three clients use the same service and account. The working name is **Closing the Loops**, shortened to **Loops** on small screens. Public paths are provisional.
+
+## Existing records
+
+The original Markdown lists, dashboard, templates and time logs remain local. Git excludes them alongside credentials, recordings and exports. The planned importer previews changes and places unreviewed work in a private Inbox. Use synthetic data in source, tests, issue reports and screenshots.
+
+[Source repository](https://github.com/jmor119/todo)
