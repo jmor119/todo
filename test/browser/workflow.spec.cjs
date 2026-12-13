@@ -1,0 +1,85 @@
+const { test, expect } = require('@playwright/test');
+test.beforeEach(async ({ page }) => {
+  let list = null;
+  const email = 'test@example.test';
+  await page.route('https://identitytoolkit.googleapis.com/**', (route) =>
+    route.fulfill({
+      json: route.request().url().includes(':lookup')
+        ? { users: [{ email, emailVerified: true }] }
+        : { idToken: 'fake-session' },
+    }),
+  );
+  await page.route('**/api/v1/**', (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path === '/api/v1/client')
+      return route.fulfill({ json: { projectId: 'todo-test-3e90b', apiKey: 'fixture' } });
+    if (req.headers().authorization !== 'Bearer fake-session') return route.fulfill({ status: 401 });
+    if (path === '/api/v1/tenants')
+      return route.fulfill({
+        json: { email, tenants: [{ id: 'personal', name: 'Personal', role: 'private' }] },
+      });
+    if (req.headers()['x-loops-tenant'] !== 'personal') return route.fulfill({ status: 403 });
+    if (req.method() === 'PUT') list = req.postDataJSON().data;
+    return route.fulfill({ json: { data: list, version: 'v1' } });
+  });
+});
+async function signIn(page) {
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.locator('aside')).toHaveCount(0);
+  await page.getByLabel('Email', { exact: true }).fill('test@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('fixture long password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.locator('header')).toBeVisible();
+}
+test('capture to completion across a reload', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  const fits = async () =>
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto('/');
+  await fits();
+  await signIn(page);
+  await click('Capture');
+  await page.getByRole('textbox', { name: 'What’s on your mind?' }).fill('Trip permission');
+  await page.getByRole('combobox', { name: 'Space', exact: true }).selectOption('new');
+  await page.getByLabel('Space name').fill('Family');
+  await click('Save to Inbox');
+  await click('Clarify');
+  await page.getByLabel('Next action or title').fill('Text Jo');
+  await page.getByLabel('Minutes', { exact: true }).fill('2');
+  await fits();
+  await click('Save decision');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.reload();
+  await expect(page.getByText('Text Jo')).toHaveCount(0);
+  await signIn(page);
+  await expect(page.getByRole('heading', { name: 'Text Jo' })).toBeVisible();
+  await click('Start');
+  await click('Pause');
+  await click('Resume');
+  await page.locator('main .task .controls').getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByText('1 today')).toBeVisible();
+  await page.locator('main').getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByText(/Finished/)).toBeVisible();
+  await click('Reopen');
+  await expect(page.getByText('No items in this list.')).toBeVisible();
+  await fits();
+  expect(errors).toEqual([]);
+});
+test('offline shell hides the private list and excludes API traffic', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await signIn(page);
+  await page.getByRole('button', { name: 'Capture', exact: true }).click();
+  await page.locator('textarea').fill('Buy milk');
+  await page.getByRole('button', { name: 'Save to Inbox' }).click();
+  await expect(page.getByText('Buy milk')).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByText('Buy milk')).toHaveCount(0);
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  expect(await page.evaluate(async () => !!(await caches.match('/api/v1/list')))).toBe(false);
+});

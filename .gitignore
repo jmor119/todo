@@ -51,4 +51,6 @@ test-results/
 *.aab
 *.apk
 *.log
+__pycache__/
+.secret.local
 .DS_Store

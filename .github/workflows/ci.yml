@@ -1,0 +1,179 @@
+name: Build, test and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    env:
+      CI: 'true'
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm test
+      - run: python3 tools/provision.py test && python3 tools/provision.py production
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:ui
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ui-failures
+          path: |
+            test-results
+            playwright-report
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist/
+          if-no-files-found: error
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - run: go vet ./...
+      - run: go test -race -cover ./...
+      - run: docker build -t loops-api:${{ github.sha }} .
+      - run: docker save loops-api:${{ github.sha }} -o "$RUNNER_TEMP/loops-api.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api
+          path: ${{ runner.temp }}/loops-api.tar
+          if-no-files-found: error
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet publish windows/Loops.csproj -c Release -r win-x64 --self-contained true -o build/windows
+      - run: python tools/check-package.py --windows build/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Closing-the-Loops-win-x64
+          path: build/windows/
+          if-no-files-found: error
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: gradle -p android --no-daemon lintDebug assembleDebug bundleRelease
+        env:
+          LOOPS_VERSION_CODE: ${{ github.run_number }}
+      - run: python3 tools/check-package.py --apk android/app/build/outputs/apk/debug/app-debug.apk --bundle android/app/build/outputs/bundle/release/app-release.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Closing-the-Loops-android
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+  test_deploy:
+    needs: [api, web, windows, android]
+    if: github.repository == 'jmor119/todo' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && vars.DEPLOY_TEST == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: test
+
+  production:
+    needs: test_deploy
+    if: startsWith(github.ref, 'refs/tags/v') && vars.DEPLOY_PRODUCTION == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+
+  play_internal:
+    needs: test_deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PLAY_INTERNAL == 'true'
+    environment: play-internal
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Closing-the-Loops-android
+          path: packages
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Sign the tested release bundle
+        env:
+          KEYSTORE: ${{ secrets.LOOPS_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.LOOPS_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.LOOPS_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.LOOPS_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar "$RUNNER_TEMP/signed.aab" packages/bundle/release/app-release.aab "$KEY_ALIAS"
+          jarsigner -verify "$RUNNER_TEMP/signed.aab"
+      - uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_PUBLISHER_JSON }}
+          packageName: com.fiercespeed.closingtheloops
+          releaseFiles: ${{ runner.temp }}/signed.aab
+          track: internal
+          status: draft

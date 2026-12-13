@@ -1,0 +1,361 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const maxList = 700 * 1024
+
+var uidPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
+var teamID = regexp.MustCompile("^[a-f0-9]{32}$")
+var conflict = errors.New("stale version")
+var forbidden = errors.New("not a member")
+var invalid = errors.New("invalid input")
+
+type list struct {
+	Data    json.RawMessage `json:"data"`
+	Version string          `json:"version"`
+}
+type principal struct {
+	UID   string
+	Email string
+}
+type member struct {
+	Email string `json:"email"`
+	Key   string `json:"key"`
+}
+type invitation struct {
+	Email string
+	Until int64
+}
+type group struct {
+	ID          string
+	Name        string
+	Owner       string
+	Members     map[string]member
+	Invitations map[string]invitation
+}
+type summary struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+type guard struct {
+	Path    string
+	Version string
+}
+type repository interface {
+	read(context.Context, string) (list, error)
+	save(context.Context, string, list, *guard) (list, error)
+	groups(context.Context, string) ([]summary, error)
+}
+type service struct {
+	client   map[string]string
+	identity func(context.Context, string) (principal, error)
+	db       repository
+}
+
+func newID() string {
+	var buf [16]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(buf[:])
+}
+func hash(s string) string { v := sha256.Sum256([]byte(s)); return hex.EncodeToString(v[:]) }
+func (g group) describe(uid string) summary {
+	role := "member"
+	if uid == g.Owner {
+		role = "owner"
+	}
+	return summary{g.ID, g.Name, role}
+}
+func (s service) group(ctx context.Context, id string) (group, *guard, error) {
+	var g group
+	if !teamID.MatchString(id) {
+		return g, nil, forbidden
+	}
+	path := "organisations/" + id
+	row, e := s.db.read(ctx, path)
+	if e != nil {
+		return g, nil, e
+	}
+	if row.Version == "" || json.Unmarshal(row.Data, &g) != nil || g.ID != id || g.Members == nil || g.Invitations == nil {
+		return g, nil, forbidden
+	}
+	return g, &guard{path, row.Version}, nil
+}
+func (s service) scope(ctx context.Context, actor principal, id string) (string, *guard, error) {
+	if id == "personal" {
+		return "privateLists/" + actor.UID, nil, nil
+	}
+	g, check, e := s.group(ctx, id)
+	if e != nil {
+		return "", nil, e
+	}
+	m, ok := g.Members[actor.UID]
+	if !ok || !teamID.MatchString(m.Key) {
+		return "", nil, forbidden
+	}
+	return check.Path + "/lists/" + m.Key, check, nil
+}
+func decode(r *http.Request, v any) error {
+	if strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {
+		return invalid
+	}
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
+		return invalid
+	}
+	return nil
+}
+func (s service) manage(ctx context.Context, actor principal, r *http.Request) (any, error) {
+	var req struct {
+		Action string `json:"action"`
+		Name   string `json:"name"`
+		Tenant string `json:"tenant"`
+		Email  string `json:"email"`
+		Code   string `json:"code"`
+		Member string `json:"member"`
+	}
+	if decode(r, &req) != nil {
+		return nil, invalid
+	}
+	var g group
+	var version string
+	var result any
+	if req.Action == "create" {
+		name := strings.TrimSpace(req.Name)
+		if name == "" || len(name) > 100 {
+			return nil, invalid
+		}
+		g = group{newID(), name, actor.UID, map[string]member{actor.UID: {actor.Email, newID()}}, map[string]invitation{}}
+	} else {
+		if req.Action == "join" {
+			id, secret, ok := strings.Cut(req.Code, ".")
+			if !ok || !teamID.MatchString(secret) {
+				return nil, forbidden
+			}
+			req.Tenant = id
+		}
+		existing, check, e := s.group(ctx, req.Tenant)
+		if e != nil {
+			return nil, e
+		}
+		g = existing
+		version = check.Version
+		if req.Action != "join" && g.Owner != actor.UID {
+			return nil, forbidden
+		}
+		switch req.Action {
+		case "invite":
+			email := strings.ToLower(strings.TrimSpace(req.Email))
+			if !strings.Contains(email, "@") || len(email) > 254 {
+				return nil, invalid
+			}
+			for _, m := range g.Members {
+				if m.Email == email {
+					return nil, invalid
+				}
+			}
+			for k, v := range g.Invitations {
+				if v.Until <= time.Now().Unix() || v.Email == email {
+					delete(g.Invitations, k)
+				}
+			}
+			if len(g.Invitations) >= 100 {
+				return nil, invalid
+			}
+			code := g.ID + "." + newID()
+			g.Invitations[hash(code)] = invitation{email, time.Now().Add(24 * time.Hour).Unix()}
+			result = map[string]string{"code": code}
+		case "join":
+			invite, ok := g.Invitations[hash(req.Code)]
+			if !ok || invite.Email != actor.Email || invite.Until <= time.Now().Unix() || len(g.Members) >= 100 {
+				return nil, forbidden
+			}
+			if _, already := g.Members[actor.UID]; already {
+				return nil, forbidden
+			}
+			delete(g.Invitations, hash(req.Code))
+			g.Members[actor.UID] = member{actor.Email, newID()}
+		case "members":
+			members := []map[string]string{}
+			for uid, m := range g.Members {
+				members = append(members, map[string]string{"id": uid, "email": m.Email, "role": g.describe(uid).Role})
+			}
+			return map[string]any{"members": members}, nil
+		case "remove":
+			if _, ok := g.Members[req.Member]; !ok || req.Member == g.Owner {
+				return nil, forbidden
+			}
+			delete(g.Members, req.Member)
+		default:
+			return nil, invalid
+		}
+	}
+	payload, e := json.Marshal(g)
+	if e != nil {
+		return nil, e
+	}
+	if _, e = s.db.save(ctx, "organisations/"+g.ID, list{payload, version}, nil); e != nil {
+		return nil, e
+	}
+	if result != nil {
+		return result, nil
+	}
+	return g.describe(actor.UID), nil
+}
+func (s service) operate(ctx context.Context, actor principal, r *http.Request) (any, error) {
+	if r.URL.Path == "/api/v1/tenants" {
+		if r.Method == "POST" {
+			return s.manage(ctx, actor, r)
+		}
+		if r.Method != "GET" {
+			return nil, invalid
+		}
+		groups, e := s.db.groups(ctx, actor.UID)
+		if e != nil {
+			return nil, e
+		}
+		return map[string]any{"email": actor.Email, "tenants": append([]summary{{"personal", "Personal", "private"}}, groups...)}, nil
+	}
+	if r.URL.Path != "/api/v1/list" {
+		return nil, invalid
+	}
+	tenant := r.Header.Get("X-Loops-Tenant")
+	if tenant == "" || len(r.Header.Values("X-Loops-Tenant")) != 1 {
+		return nil, invalid
+	}
+	path, check, e := s.scope(ctx, actor, tenant)
+	if e != nil {
+		return nil, e
+	}
+	if r.Method == "GET" {
+		row, e := s.db.read(ctx, path)
+		if e != nil {
+			return nil, e
+		}
+		if check != nil {
+			current, _, err := s.scope(ctx, actor, tenant)
+			if err != nil || current != path {
+				return nil, forbidden
+			}
+		}
+		return row, nil
+	}
+	if r.Method != "PUT" {
+		return nil, invalid
+	}
+	var input list
+	if decode(r, &input) != nil || len(input.Data) > maxList {
+		return nil, invalid
+	}
+	var data struct {
+		Version  int               `json:"version"`
+		Items    []json.RawMessage `json:"items"`
+		Spaces   []json.RawMessage `json:"spaces"`
+		Projects []json.RawMessage `json:"projects"`
+	}
+	if json.Unmarshal(input.Data, &data) != nil || data.Version != 1 || data.Items == nil || data.Spaces == nil || data.Projects == nil {
+		return nil, invalid
+	}
+	if input.Version != "" {
+		if _, e := time.Parse(time.RFC3339Nano, input.Version); e != nil {
+			return nil, invalid
+		}
+	}
+	return s.db.save(ctx, path, input, check)
+}
+func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	switch origin := r.Header.Get("Origin"); origin {
+	case "https://appassets.androidplatform.net", "https://loops.local":
+		w.Header().Set("Vary", "Origin")
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization,Content-Type,X-Loops-Tenant")
+		w.Header().Set("Access-Control-Allow-Methods", "GET,PUT,POST")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(204)
+			return
+		}
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/v1/client" && s.client != nil {
+		json.NewEncoder(w).Encode(s.client)
+		return
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/health" {
+		io.WriteString(w, `{"ok":true}`)
+		return
+	}
+	if r.URL.Path != "/api/v1/list" && r.URL.Path != "/api/v1/tenants" {
+		w.WriteHeader(404)
+		return
+	}
+	if r.URL.RawQuery != "" {
+		w.WriteHeader(400)
+		return
+	}
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || len(r.Header.Values("Authorization")) != 1 || token == "" || len(token) > 16384 {
+		w.WriteHeader(401)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	actor, e := s.identity(ctx, token)
+	if e != nil || !uidPattern.MatchString(actor.UID) || actor.Email == "" {
+		w.WriteHeader(401)
+		return
+	}
+	limit := int64(maxList + 1024)
+	if r.URL.Path == "/api/v1/tenants" {
+		limit = 4096
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	result, e := s.operate(ctx, actor, r)
+	switch e {
+	case nil:
+		json.NewEncoder(w).Encode(result)
+	case forbidden:
+		w.WriteHeader(403)
+	case conflict:
+		w.WriteHeader(409)
+	case invalid:
+		w.WriteHeader(400)
+	default:
+		w.WriteHeader(503)
+	}
+}
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "-local" {
+		startLocal()
+		return
+	}
+	c := cloud{project: os.Getenv("FIREBASE_PROJECT"), webKey: os.Getenv("FIREBASE_WEB_API_KEY")}
+	if c.webKey == "" || (c.project != "todo-test-3e90b" && c.project != "todo-c739d") {
+		log.Fatal("invalid environment")
+	}
+	s := service{identity: c.identity, db: c, client: map[string]string{"projectId": c.project, "apiKey": c.webKey}}
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	server := http.Server{Addr: ":" + port, Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 25 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32768}
+	log.Fatal(server.ListenAndServe())
+}

@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+android {
+    namespace 'com.fiercespeed.closingtheloops'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.fiercespeed.closingtheloops'
+        minSdk 26
+        targetSdk 36
+        versionCode (System.getenv('LOOPS_VERSION_CODE') ?: '1').toInteger()
+        versionName '0.1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDirs = ['../../dist']
+    if (System.getenv('LOOPS_KEYSTORE')) {
+        signingConfigs {
+            production {
+                storeFile file(System.getenv('LOOPS_KEYSTORE'))
+                storePassword System.getenv('LOOPS_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('LOOPS_KEY_ALIAS')
+                keyPassword System.getenv('LOOPS_KEY_PASSWORD')
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.production
+    }
+}
+tasks.named('preBuild') {
+    doFirst {
+        if (!file('../../dist/index.html').exists()) throw new GradleException('Run npm run build first.')
+    }
+}

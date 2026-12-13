@@ -1,0 +1,59 @@
+(function (root) {
+  'use strict';
+  function session(user, denied) {
+    const abort = new AbortController();
+    async function request(path, method = 'GET', body, tenant) {
+      const token = await user.getIdToken();
+      const headers = { Authorization: 'Bearer ' + token };
+      if (body) headers['Content-Type'] = 'application/json';
+      if (tenant) headers['X-Loops-Tenant'] = tenant;
+      const url = LoopsAuth.base + '/api/v1/' + path;
+      const r = await fetch(url, {
+        method,
+        cache: 'no-store',
+        redirect: 'error',
+        credentials: 'omit',
+        headers,
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(25000)]),
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (abort.signal.aborted) throw Error('Session closed.');
+      if (r.status === 409)
+        throw Error('The list changed in another session. Refresh before trying again.');
+      if (r.status === 401 || (r.status === 403 && path === 'list')) {
+        denied();
+        throw Error('Your access changed. Please sign in again.');
+      }
+      if (r.status === 403) throw Error('Access denied. Check your role or invitation.');
+      if (r.status === 400) throw Error('Check the supplied details and try again.');
+      if (!r.ok) throw Error('Account service unavailable. Try again later.');
+      const result = await r.json();
+      if (abort.signal.aborted) throw Error('Session closed.');
+      return result;
+    }
+    return {
+      stop: () => abort.abort(),
+      memberships: () => request('tenants'),
+      manage: (values) => request('tenants', 'POST', values),
+      list(tenant) {
+        let version = null;
+        return {
+          tenant,
+          label: user.email,
+          async load() {
+            const result = await request('list', 'GET', null, tenant);
+            const data = result.data ? Loops.validate(result.data) : Loops.blank();
+            version = result.version;
+            return data;
+          },
+          async save(next) {
+            if (version === null) throw Error('Load this list first.');
+            const result = await request('list', 'PUT', { data: Loops.validate(next), version }, tenant);
+            version = result.version;
+          },
+        };
+      },
+    };
+  }
+  root.ListStore = { session };
+})(globalThis);

@@ -1,0 +1,385 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { JSDOM } = require('jsdom');
+const key = 'closing-the-loops.v1';
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+async function open(t, saved = null, signedOut = false) {
+  const dom = new JSDOM(fs.readFileSync('app/index.html', 'utf8'), {
+    url: 'http://localhost/',
+    runScripts: 'outside-only',
+  });
+  const w = dom.window,
+    d = w.document,
+    errors = [];
+  t.after(() => {
+    w.close();
+    assert.deepEqual(errors, []);
+  });
+  w.addEventListener('error', (e) => errors.push(e.message));
+  w.structuredClone = structuredClone;
+  Object.defineProperty(w, 'crypto', { value: require('node:crypto').webcrypto });
+  w.TextEncoder = TextEncoder;
+  w.TextDecoder = TextDecoder;
+  w.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  w.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const fixture = {
+    verified: true,
+    blocked: false,
+    stale: false,
+    calls: [],
+    tenants: [{ id: 'personal', name: 'Personal', role: 'private' }],
+  };
+  const email = 'test@example.test';
+  const lists = { personal: saved };
+  const org = { name: 'Studio', role: 'owner', id: 'b'.repeat(32) };
+  w.localStorage.setItem(key, 'private record from an older install');
+  w.fetch = async (url, req) => {
+    fixture.calls.push(url);
+    const body = JSON.parse(req.body || '{}');
+    if (url === '/api/v1/client') return Response.json({ projectId: 'todo-test-3e90b', apiKey: 'fixture' });
+    if (url.startsWith('https://identitytoolkit.googleapis.com/'))
+      return Response.json(
+        url.includes(':lookup')
+          ? { users: [{ email, emailVerified: fixture.verified }] }
+          : { idToken: 'fake-session' },
+      );
+    assert.equal(req.headers.Authorization, 'Bearer fake-session');
+    if (fixture.blocked) return new Response(null, { status: 401 });
+    if (url === '/api/v1/tenants') {
+      if (body.action === 'create') {
+        fixture.tenants.push(org);
+        return Response.json(org);
+      }
+      if (body.action === 'invite') return Response.json({ code: 'single-use-code' });
+      return Response.json({ email, tenants: fixture.tenants });
+    }
+    assert.equal(url, '/api/v1/list');
+    const id = req.headers['X-Loops-Tenant'];
+    assert(fixture.tenants.some((t) => t.id === id));
+    if (req.method === 'PUT') {
+      if (fixture.stale) return new Response(null, { status: 409 });
+      lists[id] = JSON.stringify(body.data);
+    }
+    return Response.json({ version: 'v1', data: JSON.parse(lists[id] || 'null') });
+  };
+  for (const script of d.querySelectorAll('script[src]'))
+    w.eval(fs.readFileSync('app/' + script.getAttribute('src'), 'utf8'));
+  await tick();
+  function field(name) {
+    const el = d.querySelector('dialog [name="' + name + '"]') || d.querySelector('[name="' + name + '"]');
+    assert(el, name);
+    return el;
+  }
+  function set(name, value) {
+    const el = field(name);
+    el.value = value;
+    el.dispatchEvent(new w.Event('input', { bubbles: true }));
+    el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  }
+  async function click(text, area) {
+    const container = d.querySelector(area || (d.querySelector('dialog').open ? 'dialog' : '#app'));
+    const button = [...container.querySelectorAll('button')].find(
+      (b) =>
+        b.textContent.trim().replace(/^(Inbox)\d+$/, '$1') === text ||
+        b.getAttribute('aria-label') === text,
+    );
+    assert(button, 'Missing button ' + text + ' in ' + container.textContent.trim().slice(0, 550));
+    button.click();
+    await tick();
+    assert.deepEqual(errors, []);
+  }
+  function has(text) {
+    assert(
+      d.body.textContent.includes(text),
+      'Missing ' + text + ' in ' + d.body.textContent.trim().slice(-440),
+    );
+  }
+  async function login() {
+    set('email', email);
+    set('password', 'fixture only long password');
+    await click('Sign in');
+  }
+  if (!signedOut) {
+    await login();
+    has('Capture');
+  }
+  return {
+    fixture,
+    login,
+    w,
+    d,
+    set,
+    click,
+    field,
+    has,
+    save: () => lists.personal,
+    state: () => JSON.parse(lists.personal),
+  };
+}
+test('UI captures privately, creates a space inline and persists work across reloads', async (t) => {
+  const a = await open(t);
+  await a.click('Capture');
+  a.set('title', '<b>Call builder</b>');
+  a.set('space', 'new');
+  a.set('spaceName', 'Renovation');
+  await a.click('Save to Inbox');
+  a.has('<b>Call builder</b>');
+  assert.equal(a.d.querySelector('.task-title b'), null);
+  await a.click('Clarify');
+  assert.equal(a.field('space').value, a.state().spaces[0].id);
+  a.set('title', 'Phone builder');
+  a.set('outcome', 'Roof fixed');
+  a.set('minutes', '2');
+  await a.click('Save decision');
+  const b = await open(t, a.save());
+  b.has('Phone builder');
+  await b.click('Start');
+  await b.click('Pause');
+  await b.click('Resume');
+  await b.click('Done', 'main .content');
+  await b.click('Done', 'aside');
+  b.has('Finished');
+  await b.click('Reopen');
+  await b.click('Projects');
+  b.has('Roof fixed');
+  await b.click('Phone builder');
+  b.has('<b>Call builder</b>');
+  assert.deepEqual(
+    b.state().items[0].history.map((h) => h.action),
+    ['Captured', 'Clarified', 'Started', 'Paused', 'Resumed', 'Completed', 'Reopened'],
+  );
+});
+test('UI clarifies, files and restores notes and resumes the 11-step review', async (t) => {
+  const a = await open(t);
+  await a.click('Capture');
+  a.set('title', 'Save idea');
+  await a.click('Save to Inbox');
+  await a.click('Weekly Review');
+  await a.click('Checked · Next');
+  await a.click('Checked · Next');
+  a.has('Clear your Inbox');
+  await a.click('Inbox', 'aside');
+  await a.click('Clarify');
+  a.set('list', 'someday');
+  await a.click('Save decision');
+  await a.click('All lists');
+  await a.click('Someday / Maybe');
+  await a.click('Save idea');
+  await a.click('Move to Trash');
+  await a.click('All lists');
+  await a.click('Trash');
+  await a.click('Restore');
+  const b = await open(t, a.save());
+  await b.click('Weekly Review');
+  b.has('Step 2 of 11');
+  for (let n = 2; n < 11; n++) await b.click('Checked · Next');
+  await b.click('Finish review');
+  assert.equal(b.state().review.finished.length, 1);
+  assert.equal(b.state().items[0].list, 'someday');
+});
+test('UI protects data on validation errors, conflicts and storage races', async (t) => {
+  const a = await open(t);
+  await a.click('Calendar');
+  await a.click('Add appointment');
+  a.set('title', 'Planning');
+  a.set('time', '14:00');
+  await a.click('Save');
+  a.has('Planning');
+  await a.click('Add appointment');
+  a.set('title', 'Double booking');
+  a.set('time', '14:15');
+  await a.click('Save');
+  a.has('Time overlaps');
+  assert.equal(a.state().items.length, 1);
+  await a.click('Cancel');
+  await a.click('Capture');
+  a.set('title', 'Keep draft');
+  const saved = a.save();
+  a.fixture.stale = true;
+  await a.click('Save to Inbox');
+  a.has('another session');
+  assert.equal(a.field('title').value, 'Keep draft');
+  assert.equal(a.save(), saved);
+});
+test('UI handles time, energy and context, filters, waits and due ticklers', async (t) => {
+  const a = await open(t);
+  await a.click('Settings', 'aside');
+  await a.click('Edit preferences');
+  a.set('name', 'Mel');
+  a.set('minutes', '5');
+  await a.click('Save preferences');
+  await a.click('Today');
+  a.has('Hello, Mel');
+  await a.click('Capture');
+  a.set('title', 'Quote');
+  await a.click('Save to Inbox');
+  await a.click('Clarify');
+  a.set('list', 'waiting');
+  a.set('who', 'Ari');
+  await a.click('Save decision');
+  await a.click('Waiting For');
+  a.has('Ari');
+  await a.click('Done', 'main .content');
+  await a.click('Done', 'aside');
+  a.has('Quote');
+  await a.click('Capture');
+  a.set('title', 'Check response');
+  await a.click('Save to Inbox');
+  await a.click('Clarify');
+  a.set('list', 'tickler');
+  a.set('date', '2024-01-02');
+  await a.click('Save decision');
+  await a.click('Today');
+  a.has('Needs a check');
+  await a.click('To Inbox');
+  await a.click('Search');
+  a.set('search', 'response');
+  assert.equal(a.d.querySelectorAll('#results article').length, 1);
+});
+
+test('UI reviews Go tasks once per source, imported events and selected email subjects', async (t) => {
+  const a = await open(t);
+  async function file(name, contents) {
+    const el = a.field(name);
+    Object.defineProperty(el, 'files', {
+      configurable: true,
+      value: [{ size: contents.length, text: async () => contents }],
+    });
+    el.dispatchEvent(new a.w.Event('change', { bubbles: true }));
+    await tick();
+  }
+  const batch = JSON.stringify({
+    kind: 'loops-go-v1',
+    workspace: 'Field team',
+    items: [{ key: 'a'.repeat(64), title: 'Confirm roster' }],
+  });
+  await a.click('Connections', 'aside');
+  await file('goFile', batch);
+  a.field('goSelection').click();
+  await a.click('Capture selected');
+  a.has('Confirm roster');
+  a.has('Go · Field team');
+  await a.click('Connections', 'aside');
+  await file('goFile', batch);
+  a.has('No new tasks');
+  await file(
+    'calendarFile',
+    'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:unique1\nDTSTART:20270101T110000\nDTEND:20270101T114500\nSUMMARY:Planning\nEND:VEVENT\nEND:VCALENDAR',
+  );
+  await a.click('Import events');
+  assert.equal(a.state().items[0].minutes, 45);
+  await a.click('Connections', 'aside');
+  await file('emailFile', 'Subject: Pick a date\r\n\r\nprivate body');
+  await a.click('Save to Inbox');
+  a.has('Pick a date');
+  assert.doesNotMatch(a.save(), /private body/);
+});
+test('backup restore requires confirmation and rejects corrupt files', async (t) => {
+  const a = await open(t);
+  await a.click('Capture');
+  a.set('title', 'Keep me');
+  await a.click('Save to Inbox');
+  await a.click('Settings', 'aside');
+  const restore = async (text) => {
+    const el = a.field('restore');
+    Object.defineProperty(el, 'files', {
+      configurable: true,
+      value: [{ size: text.length, text: async () => text }],
+    });
+    el.dispatchEvent(new a.w.Event('change', { bubbles: true }));
+    await tick();
+  };
+  const before = a.save();
+  await restore('{}');
+  assert.equal(a.save(), before);
+  const copy = a.state();
+  copy.items[0].title = 'A replacement';
+  await restore(JSON.stringify(copy));
+  assert.equal(a.save(), before);
+  await a.click('Cancel');
+  await restore(JSON.stringify(copy));
+  await a.click('Replace list');
+  a.has('A replacement');
+});
+test('cloud storage sends the authenticated token and only updates version after success', async (t) => {
+  const a = await open(t);
+  const requests = [];
+  const results = [{ data: null, version: '' }, { version: 'v1' }, 409, { version: 'v2' }];
+  a.w.fetch = async (url, req) => {
+    assert.equal(url, '/api/v1/list');
+    assert.equal(req.headers.Authorization, 'Bearer stub');
+    assert.equal(req.headers['X-Loops-Tenant'], 'personal');
+    requests.push(req.body ? JSON.parse(req.body) : null);
+    const response = results.shift();
+    return response === 409 ? new Response(null, { status: 409 }) : Response.json(response);
+  };
+  const store = a.w.ListStore.session({ getIdToken: async () => 'stub' }, () => assert.fail()).list(
+    'personal',
+  );
+  const data = await store.load();
+  await store.save(data);
+  await assert.rejects(store.save(data), /another session/);
+  await store.save(data);
+  assert.deepEqual(
+    requests.slice(1).map((r) => r.version),
+    ['', 'v1', 'v1'],
+  );
+  assert.equal(a.save(), null);
+});
+
+test('requires verification before reading a list, ignores old device data, clears the session on exit', async (t) => {
+  const a = await open(t, null, true);
+  assert.equal(a.fixture.calls.length, 0);
+  assert.equal(a.d.querySelector('aside'), null);
+  a.fixture.verified = false;
+  await a.login();
+  a.has('Verify your email first');
+  assert(!a.fixture.calls.includes('/api/v1/list'));
+  await a.click('Reset password');
+  a.set('email', 'test@example.test');
+  await a.click('Reset password');
+  a.has('If your account is eligible');
+  a.fixture.verified = true;
+  await a.login();
+  await a.click('Capture');
+  a.set('title', 'Never show after logout');
+  await a.click('Save to Inbox');
+  await a.click('Sign out');
+  assert.equal(a.d.querySelector('aside'), null);
+  assert(!a.d.body.textContent.includes('Never show'));
+  assert.equal(a.w.localStorage.getItem(key), 'private record from an older install');
+  assert.equal(a.w.sessionStorage.length, 0);
+});
+test('organisation switching clears previous work, loss of access closes the list', async (t) => {
+  const a = await open(t);
+  await a.click('Capture');
+  a.set('title', 'Private');
+  await a.click('Save to Inbox');
+  await a.click('Settings', 'aside');
+  await a.click('Create organisation');
+  a.set('name', 'Studio');
+  await a.click('Create');
+  a.has('Studio · owner');
+  await a.click('Invite member');
+  a.set('email', 'member@example.test');
+  await a.click('Create invitation');
+  assert.equal(a.field('inviteCode').value, 'single-use-code');
+  await a.click('Close');
+  await a.click('Inbox', 'aside');
+  assert.equal(a.d.querySelectorAll('article').length, 0);
+  a.set('tenant', 'personal');
+  await tick();
+  await a.click('Inbox', 'aside');
+  a.has('Private');
+  a.fixture.blocked = true;
+  await a.click('Capture');
+  a.set('title', 'Hidden draft');
+  await a.click('Save to Inbox');
+  a.has('Your access changed');
+  assert(!a.d.querySelector('aside') && !a.d.querySelector('dialog').open);
+});

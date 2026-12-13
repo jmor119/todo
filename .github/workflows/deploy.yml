@@ -1,0 +1,74 @@
+name: Deploy tested artifacts
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  deploy:
+    if: github.repository == 'jmor119/todo' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: firebase-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      TARGET: ${{ inputs.environment }}
+      PROJECT: ${{ vars.FIREBASE_PROJECT }}
+      RUNTIME: ${{ vars.RUNTIME_SERVICE_ACCOUNT }}
+      WEB_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY }}
+      REGION: australia-southeast1
+    steps:
+      - name: Check environment and ref
+        run: |
+          case "$TARGET:$PROJECT:$GITHUB_REF" in
+            test:todo-test-3e90b:refs/heads/main|test:todo-test-3e90b:refs/tags/v*|production:todo-c739d:refs/tags/v*) ;;
+            *) echo "Unexpected deployment target"; exit 1 ;;
+          esac
+          test -n "$RUNTIME" && test -n "$WEB_API_KEY" || exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: api
+          path: build
+      - run: npm install --global firebase-tools@15.38.0
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ env.PROJECT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Publish the tested image and deploy the exact digest
+        run: |
+          set -euo pipefail
+          registry="$REGION-docker.pkg.dev"
+          image="$registry/$PROJECT/loops/loops-api"
+          gcloud auth configure-docker "$registry" --quiet
+          docker load -i build/loops-api.tar
+          docker tag "loops-api:$GITHUB_SHA" "$image:$GITHUB_SHA"
+          docker push "$image:$GITHUB_SHA"
+          digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$image:$GITHUB_SHA" | cut -d@ -f2)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          gcloud run deploy loops-api --project "$PROJECT" --region "$REGION" --image "$image@$digest" \
+            --service-account "$RUNTIME" --allow-unauthenticated --cpu 1 --memory 512Mi --concurrency 8 \
+            --min-instances 0 --max-instances 2 --timeout 30s \
+            --set-env-vars "FIREBASE_PROJECT=$PROJECT,FIREBASE_WEB_API_KEY=$WEB_API_KEY" --quiet
+          echo "Deployed $PROJECT $image@$digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Deploy Firebase and run read-only smoke checks
+        run: |
+          firebase deploy --project "$PROJECT" --only firestore:rules,hosting --non-interactive
+          node tools/smoke.mjs "$PROJECT"

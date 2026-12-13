@@ -1,0 +1,16 @@
+{
+  "name": "closing-the-loops",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node tools/build.mjs && go run -C api . -local",
+    "build": "node tools/build.mjs",
+    "test": "node --experimental-test-isolation=none --test test/*.test.cjs",
+    "test:ui": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "jsdom": "26.1.0"
+  }
+}
