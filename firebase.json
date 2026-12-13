@@ -12,11 +12,10 @@
       ]}
     ],
     "rewrites": [
-      {"source":"/mcp","run":{"serviceId":"loops-api","region":"australia-southeast1","pinTag":true}},
-      {"source":"/.well-known/oauth-protected-resource/mcp","run":{"serviceId":"loops-api","region":"australia-southeast1","pinTag":true}},
-      {"source":"/.well-known/oauth-*","run":{"serviceId":"loops-api","region":"australia-southeast1","pinTag":true}},
-      {"source":"/oauth/**","run":{"serviceId":"loops-api","region":"australia-southeast1","pinTag":true}},
-      {"source":"/api/**","run":{"serviceId":"loops-api","region":"australia-southeast1","pinTag":true}}
+      {
+        "regex": "^/(api/.*|mcp|oauth/.*|[.]well-known/oauth-.*)$",
+        "run": {"serviceId":"loops-api","region":"australia-southeast1","pinTag":true}
+      }
     ]
   },
   "firestore":{"rules":"firestore.rules"}

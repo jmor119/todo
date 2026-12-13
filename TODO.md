@@ -27,13 +27,13 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Support reading a dedicated key from outside the repository and updating only Secret Manager. Cover project checks, repeat runs, invalid input and conflicting keys in nine automated tests.
 - [x] Verify Resend SMTP authentication over TLS, configure both Firebase Auth projects and confirm branded relay settings and protected GitHub environment secret metadata for test and production.
 - [x] Store and verify `SMTP_PASSWORD` in both Google Secret Manager projects. The [gcloud setup](docs/RELEASE.md#account-email) read back both versions and matched them to the supplied key.
-- [ ] Confirm delivery and test both verification and reset links with an authorised mailbox.
+- [x] Confirm delivery of verification and reset emails to the signed-in owner's temporary test alias. Apply both delivered codes, sign in with the new password and remove the test identity.
 - [x] Implement private email subject capture, one-off iCalendar import and in-browser dictation with consent.
 - [x] Read assigned Go board tasks through a command-line importer, with scope, schema, pagination and duplicate tests using synthetic records.
 - [x] Implement nine local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.
 - [x] S02. Implement Google and Microsoft web sign-in for configured environments. Check email fallback in a simulated browser.
 - [x] S33. Preserve a draft on stale saves. Offer confirmed reconciliation of independent records. Reject overlapping appointments and same-record conflicts.
-- [ ] S02, S33, S36. Register and test real social accounts, device-wide revocation and verified deletion. Check delivered verification and recovery links.
+- [ ] S02, S33, S36. Register and test real social accounts, device-wide revocation and verified deletion.
 - [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
 - [x] S27–30. Named shared spaces with explicit members, separate manual and import privacy prompts, and batch category updates with per-item titles. Verify changes to membership and atomic submission.
 - [x] S29–30. Rename the organisation, withdraw a pending invite, offer or decline ownership, transfer administration on acceptance and allow members to leave. Verify revoked access with Go tests.
@@ -83,7 +83,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Publish code to GitHub and activate Actions. Create separate test and production environments with deployment ref restrictions and a production reviewer.
 - [x] Verify all platform artifacts together in [GitHub Actions](https://github.com/jmor119/todo/actions/runs/49044042538). Web, API, Windows and Android passed. Deployment jobs stayed gated.
 - [x] Add a test provisioning and release command, enforce environment restrictions, and generate the server encryption key through Secret Manager.
-- [ ] Provision Firestore, Cloud Run, Artifact Registry and short-lived Google deployment identities. Enable test delivery, verify tenant isolation and rehearse rollback before enabling promotion.
+- [x] Provision both projects with Firestore, Artifact Registry, encryption keys and short-lived Google deployment identities. Enable GitHub test delivery. Verify the first Cloud Run health check.
+- [ ] Verify Hosting, deployed tenant isolation, rehearse rollback and promote the tested build.
 - [x] Compile a local Windows x64 executable with the WebView2 SDK and package its web assets.
 - [x] Build an Android debug APK using Android SDK 36 tools and verify the APK signature and manifest.
 - [x] Configure opt-in upload of a signed Android bundle to a Play internal draft.
@@ -98,11 +99,11 @@ A check means implemented and verified at the level stated. Open items include r
 | Web build and loopback HTTP | Built from an asset allowlist. Root returned HTTP 200 |
 | Local pilot | [Windows launcher source](windows/Program.cs) supports a separate local test profile with `--local`. Tested the loopback server and all 15 built assets with real Firebase authentication and a scripted MCP client. The Windows process started but WebView2 reported access denied before loading the first asset in the restricted test session. Verify on a clean PC. |
 | Previous package baseline | Web build `4472932755f1ce06`. All ten assets matched the local HTTP responses, Windows folder and signed debug APK. Local distribution checksums are in `outputs/SHA256SUMS.txt` |
-| Node | 36 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
+| Node | 37 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
 | Playwright | Eight cases passed across desktop and phone on GitHub Actions. Local worker creation returned EPERM. Sign-in and registration screens also checked in Chrome |
 | Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. WebView2 failed to initialise in the local restricted session |
 | Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. The downloaded CI debug APK for revision `03f05d95` also passed v2 verification. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |
 | API | Go vet, API tests, GitHub race checks and container build passed. Two temporary Firebase test identities exercised the local API. Verified denial before joining, separate private data, single-use codes, stale-save rejection, delegation acceptance, access removal and rejection of a disabled account. Removed both test users |
-| Account email | Resend accepted SMTP authentication. Both Firebase projects use the branded relay. Both GitHub environments contain the mail secret. The gcloud run verified both Secret Manager values. Verification email and password reset delivery tests remain open |
+| Account email | Resend accepted SMTP authentication. Both Firebase projects use the branded relay. Both GitHub environments contain the mail secret. The gcloud run verified both Secret Manager values. Test project verification and password reset links delivered and used successfully on 14 December |
 | OAuth and AI | Simulated API tests cover consent state, credential isolation, Google and Microsoft calendar deduplication, Jira queries, Go assignment, request caps and adverse model responses. Local Ollama passed a real request through the Go service. No live cloud model or connector tests |
 | Automation | Workflow syntax checked with actionlint. GitHub environments and Firebase Auth configured. Hosted data, web publishing and Play deployments pending |
