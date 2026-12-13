@@ -262,7 +262,7 @@
   });
   const sources = window.LoopsSources({
     get current() {
-      return { store, data };
+      return { store, data, idle: !!store && !!data && !sheet.open && !saving && !document.hidden };
     },
     act,
     esc,
@@ -769,6 +769,7 @@
         'Account',
         '<p>Your email is verified. Sign out before leaving this device.</p><div class="inline bottom-action">' +
           accountButton(true) +
+          (LoopsAuth.local ? '' : act('deleteAccount', 'Delete account', '', 'danger link')) +
           '</div>',
       ) +
       '</div><div class="stack">' +
@@ -1070,6 +1071,7 @@
  }
  ${i.list === 'done' ? act('correct', 'Correct finish time', '', 'link', i.id) : ''}
  ${workspace.options(i)}
+ ${i.list === 'event' && !i.detached ? act('source-publish', 'Send to Google Calendar', 'calendar', 'link', i.id) : ''}
  ${i.list === 'done' && space(i.space)?.timesheets === true ? act('tally', 'Prepare Tally draft', 'waiting', 'link', i.id) : ''}
  ${act('memo', 'Private voice note', 'mic', 'link', i.id)}${act('support', 'Support file', '', 'link', i.id)}
  ${i.source || i.external ? act('provenance', 'Source and space links', '', 'link', i.id) : ''}
@@ -1352,6 +1354,21 @@
     if (mode.startsWith('source-')) return sources.submit(mode.slice(7), v, f);
     if (mode.startsWith('ws-')) return workspace.submit(mode, v, k, f);
     switch (mode) {
+      case 'deleteAccount': {
+        if (v.confirmDelete !== 'DELETE') throw Error('Type DELETE to confirm.');
+        const session = auth;
+        if (saving) return;
+        saving = true;
+        return session
+          .manage({ action: 'deleteAccount', email: store.label.toLowerCase(), code: v.confirmDelete })
+          .then((reply) => {
+            if (session === auth && reply.deleted)
+              signOut('Your account and private lists have been deleted.');
+          })
+          .finally(() => {
+            if (session === auth) saving = false;
+          });
+      }
       case 'sweep': {
         const count = Number(k),
           current = store;
@@ -1543,10 +1560,12 @@
      ${field('Email', 'email', '', 'type="email" autocomplete="username" required maxlength="254"')}
      ${mode === 'reset' ? '' : field('Password', 'password', '', creating ? 'required type="password" minlength="15" maxlength="128" autocomplete="new-password"' : 'required type="password" autocomplete="current-password"')}
      ${creating ? field('Confirm password', 'confirm', '', 'required type="password" autocomplete="new-password"') : ''}
+     ${creating ? '<label class="check"><input type="checkbox" name="acceptTerms" required>I agree to the pilot terms and have read the privacy notice.</label>' : ''}
      <button type="submit" class="primary">${title}${icon('arrow')}</button>
      <div class="login-links">${mode === 'email' ? act('authMode', 'Create account', '', 'link', 'signup') + act('authMode', 'Reset password', '', 'link', 'reset') + act('authMode', 'Resend verification', '', 'link', 'verify') : act('authMode', 'Back to sign in', '', 'link', 'email')}</div>
-     ${!LoopsAuth.native && ['signup', 'email'].includes(mode) ? '<div id="social" class="inline">' + act('providers', 'Google or Microsoft sign-in', '', 'link') + '</div>' : ''}
-     ${hosted && !LoopsAuth.native ? '<a class="link" href="/about.html">About, privacy and help</a>' : ''}
+     ${!LoopsAuth.native && ['signup', 'email'].includes(mode) ? '<div id="social" class="inline">' + act('providers', 'Google sign-in', '', 'link') + '</div>' : ''}
+     <small>Free for a limited time. Signing up means accepting the <a href="./terms.html" ${LoopsAuth.native ? '' : 'target="_blank" rel="noopener"'} >terms</a>. See <a href="./privacy.html" ${LoopsAuth.native ? '' : 'target="_blank" rel="noopener"'} >privacy</a> and <a href="./delete-account.html" ${LoopsAuth.native ? '' : 'target="_blank" rel="noopener"'} >account deletion</a>.</small>
+     ${hosted ? '<a class="link" href="/about.html">About and help</a>' : ''}
      <small>${icon('lock')}${LoopsAuth.local ? 'Local server · Firebase test accounts' : 'Your email must be verified to open your lists.'}</small>
     </form></main>`;
   }
@@ -1592,6 +1611,7 @@
     status.textContent = 'Connecting…';
     form.querySelectorAll('button').forEach((b) => (b.disabled = true));
     try {
+      if (method === 'signup' && !v.acceptTerms) throw Error('Read and accept the pilot terms to register.');
       if (method === 'signup' && v.password !== v.confirm) throw Error('The passwords do not match.');
       const user = provider
         ? await LoopsAuth.social(provider)
@@ -1601,7 +1621,7 @@
       lastActive = Date.now();
       deadline = lastActive + 55 * 60000;
       auth = ListStore.session(user, () => signOut('Your access changed. Sign in again.'));
-      await openTenant('personal');
+      await openTenant('personal', location.hash === '#delete-account' ? 'settings' : 'today');
     } catch (e) {
       if (instance !== generation) return;
       status.textContent = e.message;
@@ -1897,17 +1917,7 @@
       try {
         const providers = await LoopsAuth.prepareSocial();
         status.textContent = '';
-        area.innerHTML = providers
-          .map((p) =>
-            act(
-              'social',
-              p === 'google.com' ? 'Continue with Google' : 'Continue with Microsoft',
-              '',
-              'soft',
-              p,
-            ),
-          )
-          .join('');
+        area.innerHTML = providers.map((p) => act('social', 'Continue with Google', '', 'soft', p)).join('');
       } catch (e) {
         status.textContent = e.message;
         b.disabled = false;
@@ -1922,6 +1932,27 @@
     if (action.startsWith('source-')) return sources.click(action.slice(7), k);
     if (action.startsWith('ws-')) return workspace.click(action, k, b);
     switch (action) {
+      case 'deleteAccount': {
+        const teams = tenants.filter((t) => t.role === 'owner');
+        return modal(
+          'deleteAccount',
+          'Permanently delete your account?',
+          '<p>This deletes your sign-in, private lists, attachments, recordings, connections, personal AI keys, assistant access and team memberships. Export any lists you need first.</p>' +
+            (teams.length
+              ? '<p>You own ' +
+                esc(teams.map((t) => t.name).join(', ')) +
+                '. Teams with only you are deleted. Transfer ownership of any team with other members before continuing.</p>'
+              : '') +
+            '<p>Other people’s saved copies and records at external providers are separate. Sign in again first if you signed in more than five minutes ago.</p>' +
+            field(
+              'Type DELETE to confirm',
+              'confirmDelete',
+              '',
+              'required autocomplete="off" pattern="DELETE"',
+            ),
+          'Permanently delete account',
+        );
+      }
       case 'endSessions': {
         const session = auth;
         if (
@@ -2022,13 +2053,17 @@
       case 'leave':
         if (
           confirm(
-            'Leave this organisation? Export your private list first. You will lose access to this list and its connections, even if you rejoin.',
+            'Leave this organisation? Export your private list first. Your private list, files, connection grants and posts in this team will be deleted, even if you rejoin.',
           )
         )
           return manage(action);
         return;
       case 'remove':
-        if (confirm('Remove this member and revoke access to this organisation?'))
+        if (
+          confirm(
+            'Remove this member and permanently delete their private list, files, connection grants and posts in this organisation?',
+          )
+        )
           return manage('remove', { member: k });
         return;
       case 'suspend': {
@@ -2517,6 +2552,7 @@
   document.addEventListener('visibilitychange', recheck);
   setInterval(checkExpiry, 10000);
   setInterval(dailyReminder, 30000);
+  setInterval(() => sources.sync(true), 600000);
   setInterval(teamNotice, 60000);
   setInterval(remind, 30000);
   setInterval(() => {

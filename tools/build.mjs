@@ -4,6 +4,10 @@ import { Script } from 'node:vm';
 const files = [
   'index.html',
   'about.html',
+  'terms.html',
+  'privacy.html',
+  'delete-account.html',
+  'site.css',
   'app.js',
   'workspace.js',
   'audio.js',

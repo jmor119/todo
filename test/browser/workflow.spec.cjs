@@ -160,3 +160,14 @@ test('keyboard sign-in, account controls and confirmed global sign-out', async (
   await expect(page.locator('aside')).toHaveCount(0);
   await expect(page.locator('#authNotice')).toContainText('Signed out on all devices');
 });
+test('public pages work without a session and return to the signed-out gate', async ({ page }) => {
+  for (const path of ['about', 'terms', 'privacy', 'delete-account']) {
+    await page.goto('/' + path + '.html');
+    await expect(page.locator('main h1')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  }
+  await page.locator('a[href="./#delete-account"]').click();
+  await expect(page.locator('#signin')).toBeVisible();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.locator('input[name=acceptTerms]')).toHaveAttribute('required', '');
+});

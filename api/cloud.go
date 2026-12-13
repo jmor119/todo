@@ -155,18 +155,28 @@ func (c cloud) read(ctx context.Context, path string) (list, error) {
 
 type obj = map[string]any
 
-func (c cloud) save(ctx context.Context, path string, input list, check *guard) (list, error) {
+func documentFields(path string, input list) (obj, error) {
 	fields := obj{"payload": obj{"stringValue": string(input.Data)}}
 	if strings.HasPrefix(path, "organisations/") && strings.Count(path, "/") == 1 {
 		var g group
 		if json.Unmarshal(input.Data, &g) != nil {
-			return list{}, invalid
+			return nil, invalid
 		}
 		ids := []obj{}
 		for id := range g.Members {
 			ids = append(ids, obj{"stringValue": id})
 		}
 		fields["memberIDs"] = obj{"arrayValue": obj{"values": ids}}
+	}
+	return fields, nil
+}
+func (c cloud) save(ctx context.Context, path string, input list, check *guard) (list, error) {
+	fields, err := documentFields(path, input)
+	if err != nil {
+		return list{}, err
+	}
+	if scope, ok := ctx.Value(mediaScope{}).(string); ok {
+		fields["scope"] = obj{"stringValue": hash(scope)}
 	}
 	condition := obj{"exists": false}
 	if input.Version != "" {

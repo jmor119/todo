@@ -4,152 +4,166 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#103f37" />
-    <title>About, privacy and help · Closing the Loops</title>
-    <link rel="icon" href="icon.svg" />
-    <style>
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        background: #f5f5ee;
-        color: #193932;
-        font:
-          17px/1.65 system-ui,
-          sans-serif;
-      }
-      main,
-      nav {
-        width: min(90%, 760px);
-        margin: auto;
-      }
-      nav {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 1.5rem 0;
-      }
-      a {
-        color: #125f52;
-        text-underline-offset: 0.2em;
-      }
-      a:focus-visible {
-        outline: 3px solid #ba5d2c;
-        outline-offset: 4px;
-      }
-      nav a {
-        padding: 0.45em 1em;
-        color: white;
-        background: #103f37;
-        border-radius: 2em;
-        text-decoration: none;
-      }
-      h1 {
-        font-size: clamp(2.6rem, 8vw, 4.3rem);
-        letter-spacing: -0.055em;
-        line-height: 1.03;
-        margin: 0.5em 0;
-      }
-      h2 {
-        font-size: 1.45em;
-        line-height: 1.25;
-      }
-      section {
-        border-top: 1px solid #b9c9bf;
-        margin: 2em 0;
-        padding-top: 0.3em;
-      }
-      small {
-        font-weight: 650;
-        color: #526e60;
-      }
-      strong {
-        font-weight: 650;
-      }
-      .lead {
-        font-size: 1.2em;
-      }
-      footer {
-        padding-bottom: 3em;
-      }
-    </style>
+    <title>Make time for the walk · Closing the Loops</title>
+    <link rel="icon" href="./icon.svg" />
+    <link rel="stylesheet" href="./site.css" />
   </head>
   <body>
-    <nav aria-label="Application"><strong>FierceSpeed</strong><a href="/">Open the app</a></nav>
+    <header>
+      <a href="./about.html" class="logo"
+        ><img src="./icon.svg" width="34" height="34" alt="" />Closing the Loops</a
+      >
+      <nav aria-label="Site">
+        <a href="./about.html#method">How it works</a><a href="./about.html#help">Help</a
+        ><a href="./" class="button">Sign in</a>
+      </nav>
+    </header>
     <main>
-      <small>PRODUCTIVITY · PILOT</small>
-      <h1>Closing the Loops</h1>
-      <p class="lead">
-        Capture a thought now. Decide what to do with it when you can give it your attention.
-      </p>
-      <p>
-        Start in your private Inbox. Clarify one item at a time. Do the two-minute jobs, agree on a follow-up
-        for delegated work, and put date-specific commitments on your calendar. Review your open projects each
-        week.
-      </p>
-      <p>
-        <a href="#help">Account help</a> · <a href="#privacy">Privacy</a> ·
-        <a href="#removal">Data controls</a> · <a href="#clients">Windows and Android</a>
-      </p>
+      <section class="hero">
+        <div>
+          <small>Tasks &amp; calendar</small>
+          <h1>
+            Clear your head.<br /><em>Make time for<br />the walk.</em>
+          </h1>
+          <p>
+            Get the loose ends out of your head and into one private inbox. See what needs doing today and
+            what can wait.
+          </p>
+          <a class="button" href="./">Get started free →</a>
+          <span class="note">Free during the pilot. No card required.</span>
+        </div>
+        <figure aria-label="Example day">
+          <div class="today">
+            <small>Tuesday · 14 May</small>
+            <h2>Today</h2>
+            <div class="line">
+              <span>09:00</span>
+              <div><b>Team check-in</b><span>Work · 30 min</span></div>
+            </div>
+            <div class="line">
+              <span>10:30</span>
+              <div><b>Confirm the quote</b><span>Next action · 2 min</span></div>
+            </div>
+            <div class="line done">
+              <span>✓</span>
+              <div><b>Book the vet</b><span>Personal · Done</span></div>
+            </div>
+            <div class="walk"><span>16:00</span><b>Take the long way home</b></div>
+          </div>
+          <svg viewBox="0 0 480 160" aria-hidden="true">
+            <circle fill="#ffad88" cx="365" cy="74" r="48" />
+            <path fill="#86baa1" d="M0 60Q120 30 260 94T480 46V160H0Z" />
+            <path fill="#195f51" d="M0 86Q108 139 270 90T480 79V160H0Z" />
+            <path fill="#fdf7e4" d="M235 160Q334 133 282 114T338 74Q269 93 313 110T326 160Z" />
+            <g
+              stroke="#103f37"
+              fill="#103f37"
+              stroke-width="6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M142 99L142 76Q136 56 149 52Q163 50 162 77L171 97M144 65L164 76L179 72" fill="none" />
+              <circle cx="149" cy="40" r="7" />
+              <path d="M179 72Q190 105 225 84" fill="none" stroke-width="2" />
+              <path
+                d="M202 100L203 88Q220 94 226 80L235 83L227 87L225 101M204 89Q193 88 193 79"
+                fill="none"
+              />
+            </g>
+          </svg>
+        </figure>
+      </section>
+      <section id="method">
+        <small>From capture to done</small>
+        <h2>Put it down. Pick it up when it matters.</h2>
+        <div class="steps">
+          <div>
+            <b>01 / Capture</b>
+            <p>
+              Type a thought, save a voice note or add an email subject. Pick a space now or sort it later.
+            </p>
+          </div>
+          <div>
+            <b>02 / Clarify</b>
+            <p>
+              Turn “the car” into “call the garage”. Do a two-minute action now, delegate it or add it to your
+              next actions.
+            </p>
+          </div>
+          <div>
+            <b>03 / Review</b>
+            <p>
+              See upcoming commitments together. Choose a step that fits the time you have and check what
+              you’re waiting for each week.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="split">
+        <div>
+          <small>Home, work and everything between</small>
+          <h2>One day. Different audiences.</h2>
+        </div>
+        <div>
+          <p>
+            Keep a space for family, another for work and one just for you. Review team requests privately.
+            Choose the words and people before sharing.
+          </p>
+          <p>
+            Bring in calendar files or connect accounts where enabled. Optional AI can suggest a next step
+            from the actions you choose.
+          </p>
+        </div>
+      </section>
       <section id="help">
-        <h2>Account help</h2>
+        <small>Help &amp; availability</small>
+        <h2>Getting started</h2>
+        <details open>
+          <summary>How do I create an account?</summary>
+          <p>
+            Choose <a href="./">Create account</a>, use a password of at least 15 characters and open the
+            verification link in your email. Each environment has its own accounts. Select Reset password or
+            Resend verification on the sign-in page if needed.
+          </p>
+        </details>
+        <details>
+          <summary>How do I join or create a team?</summary>
+          <p>
+            Open Manage to create a team or enter an invitation code for your verified email within 24 hours.
+            Choose whether other members can send requests to your inbox.
+          </p>
+        </details>
+        <details id="clients">
+          <summary>Where can I use it?</summary>
+          <p>
+            Sign in online from your computer or phone. The Android and Windows apps are in testing. The
+            Windows app requires WebView2. There is no offline task sync.
+          </p>
+        </details>
+        <details>
+          <summary>What does it cost?</summary>
+          <p>
+            Personal and team accounts are free for a limited time. We may end the pilot. We will ask before
+            charging. Optional AI or connected services can bill you separately.
+          </p>
+        </details>
+        <details id="privacy">
+          <summary>Who sees my information?</summary>
+          <p>
+            Start with your private list. Review <a href="./privacy.html">how your data is used</a> before
+            connecting accounts. <a id="removal" href="./delete-account.html">Delete your account</a> from
+            Settings.
+          </p>
+        </details>
         <p>
-          Create an account with a password of at least 15 characters, then follow the verification link in
-          your email. Use <strong>Resend verification</strong> or <strong>Reset password</strong> on the
-          sign-in screen. The test and production systems use separate accounts.
-        </p>
-        <p>
-          To join a team, ask its organiser for a code issued to your verified email. Invitations expire after
-          24 hours. In <strong>Manage</strong>, join with the code. You control whether teammates can send
-          requests to your Inbox.
-        </p>
-        <p>
-          To report a problem, contact your pilot administrator privately. Keep task text, recordings, sign-in
-          links and tokens out of public issue reports.
-        </p>
-      </section>
-      <section id="privacy">
-        <h2>What happens to your data</h2>
-        <p>
-          Firebase Authentication handles sign-in. Resend delivers account emails. The hosted app stores
-          tasks, settings and team records in Google Cloud. The task database is in Sydney. People in a team
-          see what you share on its board. They cannot browse your private list.
-        </p>
-        <p>
-          Sharing creates a separate copy. Removing a shared entry cannot recall a copy someone has already
-          saved. A connected assistant can keep what it has read. Check the space and permissions before you
-          consent.
-        </p>
-        <p>
-          Optional AI requests send the previewed information to the configured provider. Browser dictation
-          may use a speech service. Saving a private voice note is a separate action. Reminders require an
-          active session.
-        </p>
-      </section>
-      <section id="removal">
-        <h2>Export, access and removal</h2>
-        <p>
-          Export each list from Settings before leaving a team. Keep downloaded files private. Exports omit
-          credentials, private attachments and recordings. Remove attachments from their tasks. Disconnect
-          external accounts in Connections and revoke the provider grant separately.
-        </p>
-        <p>
-          Use <strong>Sign out everywhere</strong> in Settings to end sessions on this service. Signing out
-          keeps your account and records. For full account removal, contact your pilot administrator from your
-          verified address. Ownership must be handed over before closing a team owner's account. Self-service
-          deletion and a verified retention schedule are pending.
+          Need help? Email <a href="mailto:putthebigrocksfirst@gmail.com">putthebigrocksfirst@gmail.com</a>.
+          Leave out passwords, sign-in links, keys and task details.
         </p>
       </section>
-      <section id="clients">
-        <h2>Windows and Android</h2>
-        <p>
-          You can use the browser on either device. The native builds are for pilot testing. The Windows
-          package needs WebView2 and has no publisher signature. Android is awaiting Play distribution. Check
-          the <a href="https://github.com/jmor119/todo/actions/workflows/ci.yml">build history</a> for test
-          packages. These require GitHub access.
-        </p>
-      </section>
-      <footer><a href="/">Return to sign in</a></footer>
     </main>
+    <footer>
+      <b>FierceSpeed</b><a href="./about.html#help">Support</a><a href="./privacy.html">Privacy</a
+      ><a href="./terms.html">Terms</a><a href="./delete-account.html">Delete account</a>
+    </footer>
   </body>
 </html>

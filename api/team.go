@@ -26,19 +26,21 @@ type teamBoard struct {
 	Records []publication
 }
 type publication struct {
-	ID       string   `json:"id"`
-	Kind     string   `json:"kind"`
-	Title    string   `json:"title"`
-	From     string   `json:"from"`
-	To       string   `json:"to"`
-	Label    string   `json:"label,omitempty"`
-	Status   string   `json:"status,omitempty"`
-	Date     string   `json:"date,omitempty"`
-	State    string   `json:"state"`
-	Updated  string   `json:"updated"`
-	Audience []string `json:"audience,omitempty"`
+	Grants   []routeGrant `json:"grants,omitempty"`
+	ID       string       `json:"id"`
+	Kind     string       `json:"kind"`
+	Title    string       `json:"title"`
+	From     string       `json:"from"`
+	To       string       `json:"to"`
+	Label    string       `json:"label,omitempty"`
+	Status   string       `json:"status,omitempty"`
+	Date     string       `json:"date,omitempty"`
+	State    string       `json:"state"`
+	Updated  string       `json:"updated"`
+	Audience []string     `json:"audience,omitempty"`
 }
 type teamChange struct {
+	Endpoint                                                  string
 	Template, Category                                        string
 	Extras                                                    []struct{ ID, Title string }
 	People                                                    []string
@@ -106,7 +108,7 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 		if _, ok := members[p.From]; !ok {
 			continue
 		}
-		if _, ok := members[p.To]; !ok && p.To != "all" && spaces[p.To].ID == "" {
+		if !p.narrow(members, spaces) {
 			continue
 		}
 		if p.Kind == "request" && !b.Intake[p.To] {
@@ -145,10 +147,20 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 			if !visible {
 				continue
 			}
+			if p.From != me.Key {
+				p.Grants = nil
+				if p.Kind == "share" && p.To != me.Key && p.To != "all" && !slices.Contains(spaces[p.To].People, me.Key) {
+					p.To = me.Key
+				}
+			}
 			p.Audience = nil
 			items = append(items, p)
 		}
-		return obj{"rooms": allowed, "owner": actor.UID == g.Owner, "me": me.Key, "enabled": b.Intake[me.Key], "members": roster, "items": items, "version": version(row.Version)}, nil
+		pub := ""
+		if s.ai != nil {
+			_, pub = s.ai.pushKey()
+		}
+		return obj{"pushKey": pub, "rooms": allowed, "owner": actor.UID == g.Owner, "me": me.Key, "enabled": b.Intake[me.Key], "members": roster, "items": items, "version": version(row.Version)}, nil
 	}
 	var q teamChange
 	if r.Method != "POST" || decode(r, &q) != nil {
@@ -157,6 +169,10 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 	if q.Version != version(row.Version) {
 		return nil, conflict
 	}
+	if q.Action == "push" {
+		return s.registerPush(ctx, gc.Path+"/lists/"+me.Key, gc, q)
+	}
+	notify := ""
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if q.Action == "intakePost" {
 		space := spaces[q.To]
@@ -206,15 +222,13 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 			} else {
 				b.Spaces[pos] = room{q.ID, strings.TrimSpace(q.Title), people, q.Template, q.Category}
 			}
+			rkey := "space:" + q.ID
+			spaces[rkey] = room{ID: q.ID, People: people}
 			kept := []publication{}
 			for _, p := range b.Records {
-				if p.To == "space:"+q.ID {
-					if !slices.Contains(people, p.From) {
-						continue
-					}
-					p.Audience = slices.DeleteFunc(p.Audience, func(k string) bool { return !slices.Contains(people, k) })
+				if p.narrow(members, spaces) {
+					kept = append(kept, p)
 				}
-				kept = append(kept, p)
 			}
 			b.Records = kept
 		}
@@ -276,6 +290,7 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 				}
 			}
 		case "request", "delegate":
+			notify = q.To
 			if !b.Intake[q.To] || q.To == "all" {
 				return nil, forbidden
 			}
@@ -320,6 +335,13 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 		}
 		p.Updated = now
 		switch q.Action {
+		case "shareAlso", "unshare":
+			if !sender {
+				return nil, forbidden
+			}
+			if e := p.changeGrant(q.Action, q.To, members, spaces); e != nil {
+				return nil, e
+			}
 		case "withdraw":
 			if !sender {
 				return nil, forbidden
@@ -355,6 +377,7 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 					return nil, invalid
 				}
 				p.To = q.To
+				notify = q.To
 				p.State = "Pending"
 				p.Date = q.Date
 			}
@@ -382,6 +405,9 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 	saved, e := s.db.save(ctx, ref, list{raw, row.Version}, gc)
 	if e != nil {
 		return nil, e
+	}
+	if notify != "" {
+		s.notify(ctx, tenant, notify)
 	}
 	return obj{"version": version(saved.Version)}, nil
 }

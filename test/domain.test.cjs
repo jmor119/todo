@@ -210,3 +210,40 @@ test('concurrent field edits keep the chosen value and protect the task workflow
   latest.items[0].list = 'done';
   assert.throws(() => D.reconcile(base, draft, latest, () => 'mine'), /Both sessions/);
 });
+test('private sync reconciles a moved event once, preserves local edits and ignores completed records', () => {
+  const d = D.blank(),
+    one = D.space(d, 'House'),
+    two = D.space(d, 'Office'),
+    account = { id: 'work', label: 'Calendar' };
+  const row = {
+    title: 'Walk',
+    key: 'a',
+    remoteId: 'same',
+    seriesKey: 'occurrence',
+    etag: 'v1',
+    start: '2027-01-12T21:30:00Z',
+    minutes: 25,
+  };
+  const run = (r = row) => D.syncRows(d, account, 'primary', [one, two], [r]);
+  assert.equal(run().added, 1);
+  assert.equal(run().updated, 0);
+  const i = d.items[0];
+  assert.deepEqual(i.also, [two]);
+  assert.equal(i.list, 'event');
+  Object.assign(row, { key: 'b', start: '2027-01-12T22:30:00Z', etag: 'v2' });
+  assert.equal(run().updated, 1);
+  assert.equal(i.calendarLink.etag, 'v2');
+  i.title = 'Local change';
+  row.title = 'Incoming';
+  assert.equal(run().conflicts, 1);
+  assert.equal(i.title, 'Local change');
+  i.list = 'done';
+  i.completed = new Date().toISOString();
+  assert.equal(run().conflicts, 0);
+  assert.equal(d.items.length, 1);
+  assert.equal(run({ key: 'subject', title: 'Mail subject' }).added, 1);
+  assert.equal(run({ key: 'subject', title: 'Mail subject' }).added, 0);
+  assert.equal(d.items.filter((x) => x.list === 'inbox').length, 1);
+  assert.throws(() => D.syncRows(d, account, 'primary', ['removed'], [row]));
+  D.validate(d);
+});

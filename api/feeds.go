@@ -19,11 +19,14 @@ type collection struct {
 	Name string `json:"name"`
 }
 type intake struct {
-	Key     string `json:"key"`
-	Title   string `json:"title"`
-	Start   string `json:"start,omitempty"`
-	Minutes int    `json:"minutes,omitempty"`
-	Day     string `json:"day,omitempty"`
+	RemoteID  string `json:"remoteId,omitempty"`
+	ETag      string `json:"etag,omitempty"`
+	SeriesKey string `json:"seriesKey,omitempty"`
+	Key       string `json:"key"`
+	Title     string `json:"title"`
+	Start     string `json:"start,omitempty"`
+	Minutes   int    `json:"minutes,omitempty"`
+	Day       string `json:"day,omitempty"`
 }
 
 func (s service) discover(ctx context.Context, provider, access string) ([]collection, error) {
@@ -128,6 +131,13 @@ func eventInstant(v eventTime) (time.Time, error) {
 	return time.Parse(time.RFC3339Nano, v.DateTime)
 }
 func (s service) preview(ctx context.Context, l account, access, source string) ([]intake, bool, error) {
+	return s.previewPage(ctx, l, access, source, "", new(string))
+}
+func (s service) previewPage(ctx context.Context, l account, access, source, cursor string, next *string) ([]intake, bool, error) {
+	page := ""
+	if cursor != "" {
+		page = "&pageToken=" + url.QueryEscape(cursor)
+	}
 	items := []intake{}
 	more := false
 	key := func(id string) string {
@@ -154,9 +164,10 @@ func (s service) preview(ctx context.Context, l account, access, source string) 
 			Messages      []struct{ ID string }
 			NextPageToken string
 		}
-		if s.fetchJSON(ctx, gmail+"/messages?maxResults=12&labelIds="+url.QueryEscape(source), access, nil, &index) != nil {
+		if s.fetchJSON(ctx, gmail+"/messages?maxResults=12&labelIds="+url.QueryEscape(source)+page, access, nil, &index) != nil {
 			return nil, false, unavailable
 		}
+		*next = index.NextPageToken
 		more = index.NextPageToken != ""
 		for _, msg := range index.Messages {
 			if len(items) >= 12 {
@@ -198,14 +209,19 @@ func (s service) preview(ctx context.Context, l account, access, source string) 
 			}
 			NextPageToken string
 		}
-		if s.fetchJSON(ctx, jiraAPI+"/ex/jira/"+group+"/rest/api/3/search/jql", access, obj{
+		query := obj{
 			"jql": "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC", "fields": []string{"summary"}, "maxResults": 100,
-		}, &v) != nil {
+		}
+		if cursor != "" {
+			query["nextPageToken"] = cursor
+		}
+		if s.fetchJSON(ctx, jiraAPI+"/ex/jira/"+group+"/rest/api/3/search/jql", access, query, &v) != nil {
 			return nil, false, unavailable
 		}
 		for _, i := range v.Issues {
 			add(i.ID, i.Key+" · "+i.Fields.Summary)
 		}
+		*next = v.NextPageToken
 		more = v.NextPageToken != ""
 	case "go":
 		var v struct {
@@ -218,7 +234,11 @@ func (s service) preview(ctx context.Context, l account, access, source string) 
 				NextCursor string
 			}
 		}
-		if s.fetchJSON(ctx, goIssuer+"/api/v1/tools/project_tasks_list", access, obj{"workspaces": []string{source}, "mine": true, "includeContentTasks": false, "pageSize": 100}, &v) != nil {
+		query := obj{"workspaces": []string{source}, "mine": true, "includeContentTasks": false, "pageSize": 100}
+		if cursor != "" {
+			query["cursor"] = cursor
+		}
+		if s.fetchJSON(ctx, goIssuer+"/api/v1/tools/project_tasks_list", access, query, &v) != nil {
 			return nil, false, unavailable
 		}
 		for _, i := range v.Result.Items {
@@ -233,27 +253,30 @@ func (s service) preview(ctx context.Context, l account, access, source string) 
 				add(i.ID, i.Title)
 			}
 		}
+		*next = v.Result.NextCursor
 		more = v.Result.NextCursor != ""
 	case "mscal", "gcal":
 		start := time.Now().UTC().Add(-24 * time.Hour)
 		from, through := start.Format(time.RFC3339), start.AddDate(0, 0, 32).Format(time.RFC3339)
 		type event struct {
-			ID, ICalUID, Summary, Subject, Status string
-			Start, End                            eventTime
-			IsCancelled, IsAllDay                 bool
+			ID, ICalUID, Summary, Subject, Status, ETag string
+			OriginalStartTime                           eventTime
+			Start, End                                  eventTime
+			IsCancelled, IsAllDay                       bool
 		}
 		var v struct {
 			Items, Value  []event
 			NextPageToken string
 			Next          string `json:"@odata.nextLink"`
 		}
-		endpoint := calendarAPI + "/calendars/" + group + "/events?" + url.Values{"singleEvents": {"true"}, "maxResults": {"250"}, "orderBy": {"startTime"}, "timeMin": {from}, "timeMax": {through}, "fields": {"nextPageToken,items(id,iCalUID,start,end,summary,status)"}}.Encode()
+		endpoint := calendarAPI + "/calendars/" + group + "/events?" + url.Values{"singleEvents": {"true"}, "maxResults": {"250"}, "orderBy": {"startTime"}, "timeMin": {from}, "timeMax": {through}, "fields": {"nextPageToken,items(id,iCalUID,start,end,summary,status,etag,originalStartTime)"}}.Encode()
 		if l.Provider == "mscal" {
 			endpoint = graph + "/calendars/" + group + "/calendarView?" + url.Values{"startDateTime": {from}, "endDateTime": {through}, "$top": {"250"}, "$select": {"id,iCalUId,subject,start,end,isCancelled,isAllDay"}}.Encode()
 		}
-		if s.fetchJSON(ctx, endpoint, access, nil, &v) != nil {
+		if s.fetchJSON(ctx, endpoint+page, access, nil, &v) != nil {
 			return nil, false, unavailable
 		}
+		*next = v.NextPageToken
 		more = v.NextPageToken != "" || v.Next != ""
 		for _, ev := range append(v.Items, v.Value...) {
 			if ev.IsCancelled || ev.Status == "cancelled" || ev.ID == "" {
@@ -269,7 +292,7 @@ func (s service) preview(ctx context.Context, l account, access, source string) 
 			if len([]rune(title)) > 300 {
 				title = string([]rune(title)[:300])
 			}
-			item := intake{Key: key(ev.ID), Title: title}
+			item := intake{Key: key(ev.ID), Title: title, RemoteID: ev.ID, ETag: ev.ETag}
 			if ev.Start.Date != "" || ev.IsAllDay {
 				item.Day = ev.Start.Date
 				if ev.IsAllDay && len(ev.Start.DateTime) >= 10 {
@@ -295,6 +318,11 @@ func (s service) preview(ctx context.Context, l account, access, source string) 
 			}
 			if ev.ICalUID != "" {
 				item.Key = hash("event|" + ev.ICalUID + "|" + item.Start + item.Day)
+				original := ev.OriginalStartTime.Date
+				if t, e := eventInstant(ev.OriginalStartTime); e == nil {
+					original = t.UTC().Format(time.RFC3339)
+				}
+				item.SeriesKey = hash("occurrence|" + ev.ICalUID + "|" + original)
 			}
 			items = append(items, item)
 		}

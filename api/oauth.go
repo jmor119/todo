@@ -24,12 +24,10 @@ type oauthApp struct{ ID, Secret string }
 type adapter struct{ App, Auth, Token, Scope string }
 
 var providers = map[string]adapter{
-	"gmail":   {"google", googleAuth, googleToken, "openid email https://www.googleapis.com/auth/gmail.metadata"},
-	"gcal":    {"google", googleAuth, googleToken, "openid email https://www.googleapis.com/auth/calendar.readonly"},
-	"outlook": {"microsoft", msIssuer + "/authorize", msIssuer + "/token", "offline_access User.Read Mail.ReadBasic"},
-	"mscal":   {"microsoft", msIssuer + "/authorize", msIssuer + "/token", "offline_access User.Read Calendars.ReadBasic"},
-	"go":      {"go", goIssuer + "/oauth/authorize", goIssuer + "/oauth/token", "openid projects:read"},
-	"jira":    {"jira", "https://auth.atlassian.com/authorize", "https://auth.atlassian.com/oauth/token", "read:jira-work read:me offline_access"},
+	"gmail": {"google", googleAuth, googleToken, "openid email https://www.googleapis.com/auth/gmail.metadata"},
+	"gcal":  {"google", googleAuth, googleToken, "openid email https://www.googleapis.com/auth/calendar.readonly"},
+	"go":    {"go", goIssuer + "/oauth/authorize", goIssuer + "/oauth/token", "openid projects:read"},
+	"jira":  {"jira", "https://auth.atlassian.com/authorize", "https://auth.atlassian.com/oauth/token", "read:jira-work read:me offline_access"},
 }
 
 type connectorHub struct {
@@ -67,11 +65,14 @@ type grant struct {
 	Until   int64
 }
 type account struct {
+	Auto                          map[string]bool
+	Writable                      bool
 	Provider, Label, Subject, Box string
 	RefreshUntil                  int64
 	Routes                        map[string][]string
 }
 type pending struct {
+	Writable                       bool
 	Provider, Sealed, State, Label string
 	Until                          int64
 }
@@ -80,6 +81,9 @@ type book struct {
 	Pending pending
 }
 type linkAction struct {
+	Auto, Writable, Confirm                                       bool
+	Cursor, Item, Revision, RemoteID, ETag, Start, Title          string
+	Minutes                                                       int
 	Action, Provider, Label, State, Code, ID, Collection, Version string
 	Spaces                                                        []string
 }
@@ -218,7 +222,7 @@ func (s service) connections(ctx context.Context, actor principal, r *http.Reque
 			available[name] = enabled(p)
 		}
 		for id, l := range b.Links {
-			links = append(links, obj{"id": id, "provider": l.Provider, "label": l.Label, "routes": l.Routes})
+			links = append(links, obj{"id": id, "provider": l.Provider, "label": l.Label, "routes": l.Routes, "auto": l.Auto, "writable": l.Writable})
 		}
 		return obj{"links": links, "available": available, "version": row.Version, "callback": s.hub.callback}
 	}
@@ -244,7 +248,13 @@ func (s service) connections(ctx context.Context, actor principal, r *http.Reque
 		if e != nil {
 			return nil, e
 		}
-		b.Pending = pending{q.Provider, sealed, hash(state), q.Label, now + 600}
+		if q.Writable && q.Provider != "gcal" {
+			return nil, invalid
+		}
+		if q.Writable {
+			p.Scope += " https://www.googleapis.com/auth/calendar.events.owned"
+		}
+		b.Pending = pending{q.Writable, q.Provider, sealed, hash(state), q.Label, now + 600}
 		if e := save(); e != nil {
 			return nil, e
 		}
@@ -301,6 +311,7 @@ func (s service) connections(ctx context.Context, actor principal, r *http.Reque
 		}
 		old.Provider = a.Provider
 		old.Label = a.Label
+		old.Writable = a.Writable
 		old.Subject = sub
 		raw, _ := json.Marshal(g)
 		old.Box, e = s.ai.seal(ref+"/"+id, string(raw))
@@ -413,16 +424,43 @@ func (s service) connections(ctx context.Context, actor principal, r *http.Reque
 				}
 			}
 			l.Routes[q.Collection] = q.Spaces
+			if l.Auto == nil {
+				l.Auto = map[string]bool{}
+			}
+			l.Auto[q.Collection] = q.Auto
 			b.Links[q.ID] = l
 			if e := save(); e != nil {
 				return nil, e
 			}
 			return status(), nil
 		}
+		if q.Action == "publishEvent" {
+			if !q.Confirm || l.Provider != "gcal" || !l.Writable {
+				return nil, forbidden
+			}
+			refresh, _, err := s.scope(ctx, actor, tenant)
+			if err != nil || refresh != path {
+				return nil, forbidden
+			}
+			latest, err := s.db.read(ctx, ref)
+			if err != nil || latest.Version != row.Version {
+				return nil, conflict
+			}
+			event, err := s.publishCalendar(ctx, path, q, g.Access)
+			if err != nil {
+				return nil, err
+			}
+			return obj{"event": event, "version": row.Version}, nil
+		}
 		if q.Action != "preview" {
 			return nil, invalid
 		}
-		rows, more, e := s.preview(ctx, l, g.Access, q.Collection)
+		var next string
+		if len(q.Cursor) > 4096 || strings.ContainsAny(q.Cursor, "\r\n") {
+			return nil, invalid
+		}
+		rows, more, e := s.previewPage(ctx, l, g.Access, q.Collection, q.Cursor, &next)
+		out["cursor"] = next
 		if e != nil {
 			return nil, e
 		}

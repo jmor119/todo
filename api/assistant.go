@@ -27,14 +27,20 @@ var (
 	unavailable = errors.New("provider unavailable")
 	modelName   = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,99}$")
 )
+
+func localModel(p string) bool { return p == "local" || p == "llama" }
+
 var routes = map[string]string{
 	"openai": "https://api.openai.com/v1/chat/completions",
 	"claude": "https://api.anthropic.com/v1/messages",
 	"grok":   "https://api.x.ai/v1/chat/completions",
+	"gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+	"llama":  "http://127.0.0.1:8081/v1/chat/completions",
 	"local":  "http://127.0.0.1:11434/v1/chat/completions",
 }
 
 type assistant struct {
+	vapid [32]byte
 	box   cipher.AEAD
 	local bool
 	http  *http.Client
@@ -47,7 +53,7 @@ func newAssistant(raw []byte, local bool) *assistant {
 	derived := sha256.Sum256(append([]byte("loops/credentials/v1/"), raw...))
 	b, _ := aes.NewCipher(derived[:])
 	box, _ := cipher.NewGCM(b)
-	return &assistant{box, local, &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{Proxy: func(r *http.Request) (*url.URL, error) {
+	return &assistant{sha256.Sum256(append([]byte("loops/vapid-signing/v1/"), raw...)), box, local, &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{Proxy: func(r *http.Request) (*url.URL, error) {
 		if r.URL.Hostname() == "127.0.0.1" {
 			return nil, nil
 		}
@@ -199,7 +205,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 			return nil, forbidden
 		}
 		p := q.Provider
-		if routes[p] == "" || p == "local" && (!s.ai.local || tenant != "personal") {
+		if routes[p] == "" || localModel(p) && (!s.ai.local || tenant != "personal") {
 			return nil, invalid
 		}
 		prev, found := settings.Profiles[p]
@@ -221,7 +227,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 			if !modelName.MatchString(q.Model) || q.Limit < 0 || q.Limit > 500 {
 				return nil, invalid
 			}
-			if p == "local" {
+			if localModel(p) {
 				if q.Key != "" {
 					return nil, invalid
 				}
@@ -255,7 +261,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 	}
 	p := settings.Active
 	profile, ok := settings.Profiles[p]
-	if !ok || p == "" || p == "local" && (!s.ai.local || tenant != "personal") {
+	if !ok || p == "" || localModel(p) && (!s.ai.local || tenant != "personal") {
 		return nil, noModel
 	}
 	if settings.Used >= settings.Limit {
@@ -314,7 +320,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 		}
 	}
 	secret := ""
-	if p != "local" {
+	if !localModel(p) {
 		secret, e = s.ai.open(ref+"/"+p, profile.Box)
 		if e != nil {
 			return nil, e
@@ -390,7 +396,11 @@ func (a *assistant) ask(ctx context.Context, p, model, secret, purpose string, c
 			body["max_tokens"] = 256
 		}
 	}
-	if p == "local" {
+	if p == "gemini" {
+		body["response_format"] = obj{"type": "json_object"}
+		body["max_tokens"] = 1024
+	}
+	if localModel(p) {
 		if !a.local {
 			return nil, forbidden
 		}
@@ -407,13 +417,13 @@ func (a *assistant) ask(ctx context.Context, p, model, secret, purpose string, c
 	if p == "claude" {
 		req.Header.Set("x-api-key", secret)
 		req.Header.Set("anthropic-version", "2023-06-01")
-	} else if p != "local" {
+	} else if !localModel(p) {
 		req.Header.Set("Authorization", "Bearer "+secret)
 	}
 	// A local model can take over a minute to load from disk. Only the fixed
 	// loopback endpoint gets this window. Cloud providers keep the short timeout.
 	outbound := *a.http
-	if p == "local" {
+	if localModel(p) {
 		outbound.Timeout = 120 * time.Second
 	}
 	res, e := outbound.Do(req)

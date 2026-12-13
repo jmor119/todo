@@ -5,16 +5,12 @@ window.LoopsSources = function (ui) {
   const names = {
     gmail: 'Gmail',
     gcal: 'Google Calendar',
-    outlook: 'Outlook mail',
-    mscal: 'Microsoft calendar',
     go: 'LiveRem Go',
     jira: 'Jira Cloud',
   };
   const hosts = {
     gmail: 'accounts.google.com',
     gcal: 'accounts.google.com',
-    outlook: 'login.microsoftonline.com',
-    mscal: 'login.microsoftonline.com',
     go: 'app.letsgogtm.com',
     jira: 'auth.atlassian.com',
   };
@@ -33,15 +29,23 @@ window.LoopsSources = function (ui) {
     busy = false;
     channel?.close();
     clearTimeout(timeout);
-    book = link = page = channel = null;
+    book = link = page = channel = write = null;
   }
   function overview() {
     return (
       card(
         'Connected accounts',
         hint(
-          'Add multiple Gmail, Outlook, calendar, Jira or LiveRem Go accounts. One source can appear in several private spaces.',
-        ) + inline(btn('manage', 'Manage accounts', '', 'primary') + btn('add', 'Add account')),
+          'Add multiple Gmail, Google Calendar, Jira or LiveRem Go accounts. One source can appear in several private spaces.',
+        ) +
+          inline(
+            btn('manage', 'Manage accounts', '', 'primary') +
+              btn('add', 'Add account') +
+              btn('sync', 'Sync now'),
+          ) +
+          hint(
+            'Enable sync per source. While this list is open, refresh private tasks every 10 minutes. Closed or missing items are never deleted automatically.',
+          ),
       ) + '<h2>Import a file</h2>'
     );
   }
@@ -98,7 +102,9 @@ window.LoopsSources = function (ui) {
     modal(
       'source-begin',
       'Add account',
-      hint('Read-only access. Connect email and calendar independently, even for the same address.') +
+      hint(
+        'Connect email and calendar independently. Only selected Google calendars can be enabled for confirmed event changes.',
+      ) +
         (!ok
           ? hint(
               'Use the app in a web browser at ' +
@@ -111,7 +117,9 @@ window.LoopsSources = function (ui) {
                 'provider',
                 enabled.map((p) => [p, names[p]]),
                 enabled[0],
-              ) + field('Private label', 'label', '', 'required maxlength="60" placeholder="e.g. Work inbox"')
+              ) +
+              field('Private label', 'label', '', 'required maxlength="60" placeholder="e.g. Work inbox"') +
+              '<label class="check"><input type="checkbox" name="writable">Google Calendar only · allow individually confirmed changes to owned calendars</label>'
             : '') +
         info +
         '<details><summary>Administrator setup</summary><p>Register a web application with this exact callback address. Configure its credentials on the API server.</p><code>' +
@@ -123,7 +131,8 @@ window.LoopsSources = function (ui) {
   function begin(v) {
     return run(async (store, ok) => {
       const res = await store.connections({
-        ...v,
+        provider: v.provider,
+        writable: v.provider === 'gcal' && !!v.writable,
         label: v.label.trim(),
         action: 'begin',
         version: book.version,
@@ -179,6 +188,7 @@ window.LoopsSources = function (ui) {
   }
   function routeFields(el) {
     const selected = link.routes[el.value] || [];
+    document.querySelector('#sheet [name=auto]').checked = !!link.auto?.[el.value];
     for (const c of document.querySelectorAll('#sheet [name=routes]')) c.checked = selected.includes(c.value);
   }
   function collections() {
@@ -210,6 +220,10 @@ window.LoopsSources = function (ui) {
         hint(
           'Leave all spaces unchecked for Unfiled. Save to remember these choices for future imports. The first space owns the task.',
         ) +
+        '<label class="check"><input type="checkbox" name="auto">Sync this source to my private list while open</label>' +
+        hint(
+          'Only enable this for sources you want imported, including titles of new emails. Automatic changes never publish or complete tasks.',
+        ) +
         inline(btn('save', 'Save mapping')),
       'Preview items',
     );
@@ -224,6 +238,7 @@ window.LoopsSources = function (ui) {
     return run(async (store, ok) => {
       const result = await store.connections({
         action,
+        auto: !!document.querySelector('#sheet [name=auto]')?.checked,
         id: link.id,
         version: book.version,
         collection,
@@ -235,7 +250,7 @@ window.LoopsSources = function (ui) {
       page = { ...result, spaces, collection };
       const rows = page.items
         .map((i, n) => {
-          const already = ui.current.data.items.some((x) => x.external === 'feed:' + i.key);
+          const already = D.feedMatch(ui.current.data, i, link, collection);
           return (
             '<label class="check" data-preview><input type="checkbox" name="selected" value="' +
             n +
@@ -243,7 +258,7 @@ window.LoopsSources = function (ui) {
             esc(i.title) +
             '<small>' +
             esc(i.start ? new Date(i.start).toLocaleString() : i.day || '') +
-            (already ? ' · Already imported, add missing space links only' : '') +
+            (already ? ' · Already imported as ' + esc(already.title) + ' · review before updating' : '') +
             '</small></span></label>'
           );
         })
@@ -284,6 +299,8 @@ window.LoopsSources = function (ui) {
     });
   }
   function click(action, id) {
+    if (action === 'sync') return sync(false);
+    if (action === 'publish') return beginPublish(id);
     if (action === 'manage' || action === 'add')
       return run(async (store, ok) => {
         const res = await store.connections();
@@ -313,6 +330,8 @@ window.LoopsSources = function (ui) {
       });
   }
   function submit(action, v, f) {
+    if (action === 'destination') return pickDestination(v);
+    if (action === 'sendEvent') return sendEvent(v);
     if (action === 'begin') return begin(v);
     if (action === 'remove')
       return run(async (store, ok) => {
@@ -326,34 +345,221 @@ window.LoopsSources = function (ui) {
     if (action === 'import') {
       const choices = new FormData(f).getAll('selected').map((n) => page.items[Number(n)]);
       if (!choices.length) throw Error('Select at least one item.');
+      const existing = choices.filter((i) => D.feedMatch(ui.current.data, i, link, page.collection));
+      if (
+        existing.length &&
+        !confirm(
+          'Refresh the selected private copies? This may replace edited inbox or appointment titles and times. Completed, detached and clarified tasks are protected.',
+        )
+      )
+        return;
       return commit((d) => {
-        const [space = '', ...also] = page.spaces;
-        for (const row of choices) {
-          const key = 'feed:' + row.key;
-          const old = d.items.find((i) => i.external === key);
-          if (old) {
-            if (old.detached) continue;
-            old.also = [...new Set([...(old.also || []), ...page.spaces])].filter((k) => k !== old.space);
-            continue;
-          }
-          const i = D.capture(d, row.title, space);
-          if (row.start) {
-            const start = new Date(row.start);
-            D.decide(d, i.id, {
-              title: i.title,
-              list: 'event',
-              date: D.day(start),
-              time: start.toTimeString().slice(0, 5),
-              minutes: row.minutes,
-              space,
-            });
-          } else if (row.day) D.decide(d, i.id, { title: i.title, list: 'tickler', date: row.day, space });
-          i.external = key;
-          i.source = link.label;
-          i.also = also;
-        }
+        D.syncRows(d, link, page.collection, page.spaces, choices, true);
       }, 'Private import saved. No external changes made.');
     }
   }
-  return { overview, clear, click, submit, routeFields };
+  function sync(quiet = false) {
+    if (!ui.current.idle || busy || navigator.onLine === false) return;
+    return run(async (store, ok) => {
+      const current = ui.current.data;
+      const data = await store.connections();
+      if (!ok() || !ui.current.idle || ui.current.data !== current) return;
+      const sets = [];
+      let failed = 0,
+        incomplete = 0;
+      for (const source of data.links) {
+        for (const [folder, spaces] of Object.entries(source.routes || {})) {
+          if (!source.auto?.[folder]) continue;
+          let cursor = '';
+          const rows = [];
+          const seen = new Set();
+          try {
+            for (let i = 0; i < (source.provider === 'gmail' ? 2 : 6); i++) {
+              if (!ok() || !ui.current.idle || ui.current.data !== current) return;
+              const packet = await store.connections({
+                action: 'preview',
+                version: data.version,
+                id: source.id,
+                collection: folder,
+                cursor,
+              });
+              data.version = packet.version;
+              rows.push(...packet.items);
+              cursor = packet.cursor;
+              if (!packet.more || !cursor || seen.has(cursor)) break;
+              seen.add(cursor);
+            }
+            if (cursor) incomplete++;
+            sets.push({ source, folder, spaces: spaces || [], rows });
+          } catch {
+            failed++;
+          }
+        }
+      }
+      if (!ok() || !ui.current.idle || ui.current.data !== current) return;
+      if (!sets.length) {
+        if (!quiet || failed)
+          flash(
+            failed
+              ? 'Reconnect the unavailable sources and try again.'
+              : 'Choose a source, enable sync and save its mapping first.',
+          );
+        return;
+      }
+      const apply = (d) => {
+        let added = 0,
+          updated = 0,
+          conflicts = 0;
+        for (const { source, folder, spaces, rows } of sets) {
+          const stats = D.syncRows(d, source, folder, spaces, rows);
+          added += stats.added;
+          updated += stats.updated;
+          conflicts += stats.conflicts;
+        }
+        return { added, updated, conflicts };
+      };
+      const { added, updated, conflicts } = apply(structuredClone(current));
+      const report =
+        added +
+        ' new · ' +
+        updated +
+        ' updates' +
+        (conflicts ? ' · ' + conflicts + ' conflicts to review in Preview items' : '') +
+        (failed ? ' · ' + failed + ' sources unavailable' : '') +
+        (incomplete ? ' · Limited to recent results' : '');
+      if (added || updated)
+        return commit((d) => {
+          apply(d);
+        }, report);
+      if (!quiet || conflicts || failed) flash(report);
+    });
+  }
+  let write;
+  function beginPublish(id) {
+    return run(async (store, ok) => {
+      const result = await store.connections();
+      if (!ok()) return;
+      const item = ui.current.data.items.find((x) => x.id === id);
+      if (!item || item.list !== 'event' || item.detached) throw Error('Choose a saved appointment.');
+      const writable = result.links.filter(
+        (a) =>
+          a.provider === 'gcal' && a.writable && (!item.calendarLink || item.calendarLink.account === a.id),
+      );
+      if (!writable.length)
+        throw Error('In Connections add your Google Calendar with confirmed changes enabled.');
+      write = { result, writable, item, revision: store.version() };
+      modal(
+        'source-destination',
+        'Choose calendar account',
+        pick(
+          'Account',
+          'account',
+          writable.map((a) => [a.id, a.label]),
+          writable[0].id,
+        ),
+        'Check calendars',
+      );
+    });
+  }
+  function pickDestination(v) {
+    return run(async (store, ok) => {
+      const a = write.writable.find((x) => x.id === v.account);
+      const packet = await store.connections({
+        action: 'collections',
+        id: a.id,
+        version: write.result.version,
+      });
+      if (!ok()) return;
+      const i = write.item;
+      const choices = packet.collections.filter((c) => !i.calendarLink || c.id === i.calendarLink.collection);
+      if (!choices.length) throw Error('The original calendar is unavailable.');
+      const instant = new Date(i.date + 'T' + i.time);
+      if (
+        !Number.isFinite(+instant) ||
+        D.day(instant) !== i.date ||
+        instant.toTimeString().slice(0, 5) !== i.time
+      )
+        throw Error('Choose a valid time for this time zone.');
+      const offset = -instant.getTimezoneOffset();
+      const pair = (n) => String(n).padStart(2, '0');
+      const start =
+        i.date +
+        'T' +
+        i.time +
+        ':00' +
+        (offset < 0 ? '-' : '+') +
+        pair(Math.floor(Math.abs(offset) / 60)) +
+        ':' +
+        pair(Math.abs(offset) % 60);
+      Object.assign(write, { a, choices, start, version: packet.version });
+      modal(
+        'source-sendEvent',
+        i.calendarLink ? 'Update the Google event?' : 'Create a private Google event?',
+        hint(esc(a.label) + ' · ' + esc(Intl.DateTimeFormat().resolvedOptions().timeZone)) +
+          pick(
+            'Calendar',
+            'collection',
+            choices.map((c) => [c.id, c.name]),
+            choices[0].id,
+          ) +
+          '<blockquote>' +
+          esc(i.title) +
+          '</blockquote>' +
+          hint(
+            esc(start) +
+              ' · ' +
+              i.minutes +
+              ' minutes. Only title and timing are sent. Shared calendars may have other readers. Meetings with guests must be edited at Google.',
+          ),
+        i.calendarLink ? 'Confirm update' : 'Confirm creation',
+      );
+    });
+  }
+  function sendEvent(v) {
+    return run(async (store, ok) => {
+      const { a, item: i, start, revision, version } = write;
+      const calendar = write.choices.find((c) => c.id === v.collection);
+      if (!calendar || revision !== store.version()) throw Error('Refresh the saved appointment first.');
+      if (!confirm('Send “' + i.title + '” to ' + a.label + ' / ' + calendar.name + ' for ' + start + '?'))
+        return;
+      const response = await store.connections({
+        action: 'publishEvent',
+        confirm: true,
+        id: a.id,
+        collection: calendar.id,
+        revision,
+        item: i.id,
+        title: i.title,
+        start,
+        minutes: i.minutes,
+        remoteId: i.calendarLink?.remoteId || '',
+        etag: i.calendarLink?.etag || '',
+        version,
+      });
+      if (!ok()) return;
+      const remote = response.event;
+      const msg = 'Google saved this event. If the local update fails, refresh the source before retrying.';
+      if (store.version() !== revision) {
+        flash(msg);
+        return;
+      }
+      await commit((d) => {
+        const item = d.items.find((x) => x.id === i.id);
+        item.calendarLink = {
+          account: a.id,
+          collection: calendar.id,
+          remoteId: remote.remoteId,
+          etag: remote.etag,
+          instant: remote.start,
+        };
+        item.feedAccount = a.id;
+        item.feedCollection = calendar.id;
+        item.feedSnapshot = { title: i.title, date: i.date, time: i.time, minutes: i.minutes };
+        item.feedSeries = remote.seriesKey;
+        if (remote.key) item.external = 'feed:' + remote.key;
+        item.source = a.label;
+      }, 'Saved to Google Calendar.');
+    });
+  }
+  return { overview, clear, click, submit, routeFields, sync };
 };

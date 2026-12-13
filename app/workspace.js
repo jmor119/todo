@@ -17,12 +17,21 @@ window.LoopsWorkspace = function (ui) {
     destinationId,
     stamp,
   } = ui;
-  const providers = { openai: 'OpenAI', claude: 'Claude', grok: 'Grok', local: 'Ollama · this computer' };
+  const providers = {
+    openai: 'OpenAI',
+    claude: 'Claude',
+    grok: 'Grok',
+    gemini: 'Google Gemini',
+    llama: 'llama.cpp · this computer',
+    local: 'Ollama · this computer',
+  };
   const hints = {
     openai: 'gpt-5-mini',
     claude: 'claude-haiku-4-5',
     grok: 'Grok model ID',
     local: 'llama3.2',
+    llama: 'Local model ID',
+    gemini: 'Gemini model ID',
   };
   const btn = (action, label, key = '', css = '') => act('ws-' + action, label, '', css, key);
   const inline = (value) => '<div class="inline bottom-action">' + value + '</div>';
@@ -133,7 +142,7 @@ window.LoopsWorkspace = function (ui) {
   function aiPanel(info) {
     ai = info;
     const rows = Object.keys(providers)
-      .filter((p) => p !== 'local' || info.local)
+      .filter((p) => !['local', 'llama'].includes(p) || info.local)
       .map((p) => {
         const model = info.models[p];
         const status = model ? esc(model) + (p === info.active ? ' · Active' : '') : 'No model configured';
@@ -230,8 +239,12 @@ window.LoopsWorkspace = function (ui) {
         existing,
         'required autofocus maxlength="100" placeholder="' + esc(hints[p]) + '"',
       ) +
-        (p === 'local'
-          ? hint('Uses Ollama on the local server at 127.0.0.1:11434. No cloud fallback.')
+        (['local', 'llama'].includes(p)
+          ? hint(
+              p === 'local'
+                ? 'Uses Ollama at 127.0.0.1:11434. No cloud fallback.'
+                : 'Uses llama.cpp at 127.0.0.1:8081. No cloud fallback.',
+            )
           : field(
               existing ? 'Replacement API key · leave blank to keep' : 'API key',
               'apiKey',
@@ -248,7 +261,7 @@ window.LoopsWorkspace = function (ui) {
         hint(
           'Set the limit to zero to pause requests. Saving selects this model for the current account or organisation.',
         ) +
-        (p === 'local'
+        (['local', 'llama'].includes(p)
           ? ''
           : field(
               'Input USD per million tokens',
@@ -345,8 +358,9 @@ window.LoopsWorkspace = function (ui) {
       const button = sheet.querySelector('[type="submit"]');
       if (button) {
         button.disabled = true;
-        button.textContent =
-          ai.active === 'local' ? 'Waiting for Ollama · up to 2 minutes…' : 'Waiting for suggestion…';
+        button.textContent = ['local', 'llama'].includes(ai.active)
+          ? 'Waiting for the local model · up to 2 minutes…'
+          : 'Waiting for suggestion…';
       }
       let result;
       try {
@@ -434,6 +448,7 @@ window.LoopsWorkspace = function (ui) {
             if (p.state !== 'Done') buttons += btn('reassign', 'Reassign', p.id);
           }
         }
+        if (own && p.kind === 'share' && p.grants) buttons += btn('audience', 'Manage access', p.id);
         if (own) buttons += btn('confirm-withdraw', 'Withdraw', p.id, 'link danger');
         const label =
           p.kind === 'share'
@@ -470,7 +485,11 @@ window.LoopsWorkspace = function (ui) {
         inline(
           btn('toggle', data.enabled ? 'Turn off requests' : 'Allow requests') +
             btn('request', 'New request') +
-            btn('team', 'Refresh'),
+            btn('team', 'Refresh') +
+            (data.pushKey &&
+            (window.LoopsNative?.pushToken || (navigator.serviceWorker && window.PushManager))
+              ? btn('push', 'Device notifications')
+              : ''),
         ) +
         (board.owner ? inline(btn('room', 'Create shared space')) : '') +
         (board.rooms || [])
@@ -637,8 +656,117 @@ window.LoopsWorkspace = function (ui) {
       'Confirm and send',
     );
   }
+  function audience(id) {
+    const post = board.items.find((p) => p.id === id && p.from === board.me);
+    if (!post?.grants) return;
+    const groups = post.grants;
+    const audienceOf = (g) => [...new Set(g.flatMap((i) => i.people))].map(memberName).join(', ');
+    const remaining = recipients('share').filter(([target]) => !groups.some((g) => g.target === target));
+    modal(
+      'ws-grant',
+      'Manage access',
+      '<blockquote>' +
+        esc(post.title) +
+        '</blockquote>' +
+        hint('Can see this update · ' + esc(audienceOf(groups))) +
+        groups
+          .map(
+            (g, i) =>
+              '<section class="provider"><b>' +
+              esc(memberName(g.target)) +
+              '</b>' +
+              hint(esc(g.people.map(memberName).join(', '))) +
+              (groups.length > 1
+                ? hint('After removing this grant · ' + esc(audienceOf(groups.filter((_, n) => n !== i)))) +
+                  btn('revokeGrant', 'Remove this grant', id + '|' + g.target, 'danger link')
+                : hint('Withdraw the update to remove the last grant.')) +
+              '</section>',
+          )
+          .join('') +
+        (remaining.length
+          ? pick('Add access', 'to', [['', 'Choose a person or space'], ...remaining], '')
+          : ''),
+      remaining.length ? 'Preview access' : '',
+      id,
+    );
+  }
+  async function devicePush(enable) {
+    if (window.LoopsNative?.pushToken)
+      return run(async (store, ok) => {
+        const token = await new Promise((resolve) => {
+          const done = (value) => {
+            clearTimeout(timer);
+            delete window.receivePushToken;
+            resolve(value);
+          };
+          const timer = setTimeout(() => done(''), 45000);
+          window.receivePushToken = done;
+          window.LoopsNative.pushToken(enable);
+        });
+        if (!ok()) return;
+        if (!token)
+          throw Error('Check notification permissions, connection and Google Play services and try again.');
+        await store.team({
+          action: 'push',
+          endpoint: 'android:' + token,
+          enabled: enable,
+          version: board.version,
+        });
+        if (ok()) {
+          close();
+          flash(enable ? 'Android alerts enabled for this team.' : 'Android alerts disabled for this team.');
+        }
+      });
+    if (enable && (await Notification.requestPermission()) !== 'granted')
+      throw Error('Allow notifications in your browser before enabling delivery.');
+    return run(async (store, ok) => {
+      const registration = await navigator.serviceWorker.ready;
+      if (!ok()) return;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription && enable) {
+        const raw = board.pushKey.replaceAll('-', '+').replaceAll('_', '/');
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: Uint8Array.from(atob(raw), (x) => x.charCodeAt(0)),
+        });
+      }
+      if (!ok()) return;
+      if (subscription)
+        await store.team({
+          action: 'push',
+          endpoint: subscription.endpoint,
+          enabled: enable,
+          version: board.version,
+        });
+      if (ok()) {
+        close();
+        flash(
+          enable
+            ? 'Device notifications enabled for this team.'
+            : 'Device notifications stopped for this team.',
+        );
+      }
+    });
+  }
   function click(name, id) {
     const action = name.slice(3);
+    if (action === 'push')
+      return modal(
+        'ws-push',
+        'Device notifications',
+        hint(
+          'Get a generic alert on this device for new requests and delegations, even when signed out. Alerts contain no task, sender or team names. Enable separately in each team. Disable before handing over this device.',
+        ) + inline(btn('pushOn', 'Enable on this device') + btn('pushOff', 'Disable for this team')),
+        '',
+      );
+    if (action === 'pushOn' || action === 'pushOff') return devicePush(action === 'pushOn');
+    if (action === 'audience') return audience(id);
+    if (action === 'revokeGrant') {
+      const [post, to] = id.split('|');
+      if (confirm('Remove this grant? People with another grant will still see the update.'))
+        return teamAction('unshare', post, { to });
+      return;
+    }
     const { data } = ui.current;
     if (action === 'inspect') return detail(data.items.find((i) => i.id === id));
     if (action === 'ai')
@@ -772,6 +900,28 @@ window.LoopsWorkspace = function (ui) {
       return teamAction(action, id);
   }
   async function submit(mode, v, id, f) {
+    if (mode === 'ws-grant') {
+      const post = board.items.find((p) => p.id === id);
+      if (!v.to) throw Error('Choose a recipient.');
+      const added =
+        v.to === 'all'
+          ? board.members.map((x) => x.id)
+          : v.to.startsWith('space:')
+            ? board.rooms.find((x) => 'space:' + x.id === v.to).people.filter((k) => k !== board.me)
+            : [v.to];
+      const people = [...new Set([...added, ...post.grants.flatMap((x) => x.people)])].map(memberName);
+      if (
+        confirm(
+          'Share “' +
+            post.title +
+            '” including its visible category, date and status? The full audience will be ' +
+            people.join(', ') +
+            '.',
+        )
+      )
+        return teamAction('shareAlso', id, { to: v.to });
+      return;
+    }
     if (mode === 'ws-category') return categoryInputs(v);
     if (mode === 'ws-project') {
       const titles = new FormData(f)

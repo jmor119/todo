@@ -42,8 +42,26 @@ internal static class Program
                     core.SetVirtualHostNameToFolderMapping("loops.local", Path.Combine(AppContext.BaseDirectory, "app"),
                         CoreWebView2HostResourceAccessKind.DenyCors);
                 }
-                core.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(origin, StringComparison.Ordinal);
-                core.NewWindowRequested += (_, e) => e.Handled = true;
+                bool OpenHelp(string url)
+                {
+                    foreach (var page in new[] {"about.html", "privacy.html", "terms.html", "delete-account.html"})
+                    {
+                        if (url != origin + page) continue;
+                        try
+                        {
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                                "https://todo-c739d.web.app/" + page) { UseShellExecute = true });
+                        }
+                        catch (System.ComponentModel.Win32Exception)
+                        {
+                            MessageBox.Show("Open todo-c739d.web.app in a browser.");
+                        }
+                        return true;
+                    }
+                    return false;
+                }
+                core.NavigationStarting += (_, e) => e.Cancel = OpenHelp(e.Uri) || !e.Uri.StartsWith(origin, StringComparison.Ordinal);
+                core.NewWindowRequested += (_, e) => { e.Handled = true; OpenHelp(e.Uri); };
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Navigate(origin + "index.html");
             }

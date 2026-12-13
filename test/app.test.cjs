@@ -559,15 +559,15 @@ test('one account source can be mapped to two private spaces without duplicate c
 });
 test('social provider availability is separate from authorising task sources', async (t) => {
   const a = await open(t, null, true);
-  await a.click('Google or Microsoft sign-in');
-  a.has('Social sign-in needs an administrator');
+  await a.click('Google sign-in');
+  a.has('Google sign-in needs an administrator');
   assert.equal(a.d.querySelector('aside'), null);
   a.w.LoopsAuth.prepareSocial = async () => ['google.com'];
   a.w.LoopsAuth.social = async (p) => {
     assert.equal(p, 'google.com');
     return { email: 'social@example.test', getIdToken: async () => 'fake-session' };
   };
-  await a.click('Google or Microsoft sign-in');
+  await a.click('Google sign-in');
   await a.click('Continue with Google');
   a.has('Capture');
   assert(!a.fixture.calls.includes('/api/v1/connections'));

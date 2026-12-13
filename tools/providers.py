@@ -7,8 +7,8 @@ from urllib.error import URLError
 from provision import command, REPO, REPO_ID, TARGETS
 
 NAME = 'LOOPS_OAUTH_CONFIG'
-SUPPORTED = {'google', 'microsoft', 'jira', 'go'}
-SOCIAL = {'google.com', 'microsoft.com'}
+SUPPORTED = {'google', 'jira', 'go'}
+SOCIAL = {'google.com'}
 
 
 def validate(document, project):

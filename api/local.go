@@ -73,18 +73,21 @@ func (d *disk) save(ctx context.Context, path string, next list, check *guard) (
 	}
 	next.Version = time.Now().UTC().Format(time.RFC3339Nano)
 	updated[path] = next
+	return list{Version: next.Version}, d.persist(updated)
+}
+func (d *disk) persist(updated map[string]list) error {
 	data, e := json.Marshal(updated)
 	if e != nil {
-		return list{}, e
+		return e
 	}
 	nonce := make([]byte, d.box.NonceSize())
 	if _, e = rand.Read(nonce); e != nil {
-		return list{}, e
+		return e
 	}
 	blob := d.box.Seal(nonce, nonce, data, nil)
 	tmp, e := os.CreateTemp(filepath.Dir(d.file), "*.save")
 	if e != nil {
-		return list{}, e
+		return e
 	}
 	defer os.Remove(tmp.Name())
 	_, e = tmp.Write(blob)
@@ -93,16 +96,16 @@ func (d *disk) save(ctx context.Context, path string, next list, check *guard) (
 	}
 	end := tmp.Close()
 	if e != nil {
-		return list{}, e
+		return e
 	}
 	if end != nil {
-		return list{}, end
+		return end
 	}
 	if e = os.Rename(tmp.Name(), d.file); e != nil {
-		return list{}, e
+		return e
 	}
 	d.rows = updated
-	return list{Version: next.Version}, nil
+	return nil
 }
 func (d *disk) groups(ctx context.Context, uid string) ([]summary, error) {
 	d.mu.Lock()

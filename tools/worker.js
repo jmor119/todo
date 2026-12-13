@@ -31,3 +31,23 @@ self.addEventListener('fetch', (e) => {
       .then((hit) => hit || fetch(e.request)),
   );
 });
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    self.registration.showNotification('Closing the Loops', {
+      body: 'You have a team request to review. Sign in to see it.',
+      tag: 'loops-request',
+      icon: './icon.svg',
+    }),
+  );
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const sessions = await self.clients.matchAll({ type: 'window' });
+      const open = sessions.find((w) => new URL(w.url).pathname === '/');
+      if (open) return open.focus();
+      return self.clients.openWindow('/');
+    })(),
+  );
+});

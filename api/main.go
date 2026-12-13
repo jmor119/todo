@@ -144,6 +144,12 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 	if decode(r, &req) != nil {
 		return nil, invalid
 	}
+	if req.Action == "deleteAccount" {
+		if req.Code != "DELETE" || req.Email != actor.Email || req.Member != "" || req.Tenant != "" || req.Name != "" {
+			return nil, invalid
+		}
+		return s.deleteAccount(ctx, actor, r)
+	}
 	if req.Action == "endSessions" {
 		if req.Tenant != "" || req.Member != "" || req.Code != "" || req.Email != "" || req.Name != "" {
 			return nil, invalid
@@ -237,13 +243,22 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 			g.Owner, g.Successor = actor.UID, ""
 			delete(g.Coordinators, actor.UID)
 			g.Invitations = map[string]invitation{}
-		case "leave":
-			delete(g.Members, actor.UID)
-			delete(g.Coordinators, actor.UID)
-			if g.Successor == actor.UID {
-				g.Successor = ""
+		case "leave", "remove":
+			uid := actor.UID
+			if req.Action == "remove" {
+				uid = req.Member
 			}
-			result = summary{ID: "personal", Name: "Personal", Role: "private"}
+			plan := planCleanup()
+			if err := plan.membership(ctx, s.db, g, version, uid, false); err != nil {
+				return nil, err
+			}
+			if err := plan.apply(ctx, s.db); err != nil {
+				return nil, err
+			}
+			if req.Action == "leave" {
+				return summary{ID: "personal", Name: "Personal", Role: "private"}, nil
+			}
+			return g.describe(actor.UID), nil
 		case "invite":
 			email := strings.ToLower(strings.TrimSpace(req.Email))
 			if !strings.Contains(email, "@") || len(email) > 254 {
@@ -287,15 +302,6 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 				}
 			}
 			return obj{"members": members, "invitations": invites, "successor": g.Successor, "owner": actor.UID == g.Owner}, nil
-		case "remove":
-			if _, ok := g.Members[req.Member]; !ok || req.Member == g.Owner {
-				return nil, forbidden
-			}
-			delete(g.Members, req.Member)
-			delete(g.Coordinators, req.Member)
-			if g.Successor == req.Member {
-				g.Successor = ""
-			}
 		default:
 			return nil, invalid
 		}
@@ -454,6 +460,10 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch e {
 	case nil:
 		json.NewEncoder(w).Encode(result)
+	case handover:
+		w.WriteHeader(423)
+	case reauthenticate:
+		w.WriteHeader(428)
 	case forbidden:
 		w.WriteHeader(403)
 	case conflict:

@@ -88,10 +88,10 @@
   }
   async function prepareSocial() {
     const cfg = await config();
-    const enabled = ['google.com', 'microsoft.com'].filter((p) => cfg.social?.split(',').includes(p));
+    const enabled = ['google.com'].filter((p) => cfg.social?.split(',').includes(p));
     if (native || !enabled.length)
       throw Error(
-        'Social sign-in needs an administrator to configure a provider. Email sign-in is available.',
+        'Google sign-in needs an administrator to configure this project. Email sign-in is available.',
       );
     sdk ||= (async () => {
       await script('app');
@@ -112,12 +112,8 @@
     return enabled;
   }
   async function social(provider) {
-    if (!socialAuth || !['google.com', 'microsoft.com'].includes(provider))
-      throw Error('Choose a sign-in provider.');
-    const p =
-      provider === 'google.com'
-        ? new root.firebase.auth.GoogleAuthProvider()
-        : new root.firebase.auth.OAuthProvider('microsoft.com');
+    if (!socialAuth || !['google.com'].includes(provider)) throw Error('Choose a sign-in provider.');
+    const p = new root.firebase.auth.GoogleAuthProvider();
     p.setCustomParameters({ prompt: 'select_account' });
     try {
       const { user } = await socialAuth.signInWithPopup(p);

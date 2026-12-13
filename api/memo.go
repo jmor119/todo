@@ -143,7 +143,7 @@ func (s service) memo(ctx context.Context, actor principal, r *http.Request) (an
 		return nil, invalid
 	}
 	raw, _ := json.Marshal(box)
-	saved, e := s.db.save(ctx, key, list{raw, row.Version}, gc)
+	saved, e := s.db.save(context.WithValue(ctx, mediaScope{}, path), key, list{raw, row.Version}, gc)
 	if e != nil {
 		return nil, e
 	}

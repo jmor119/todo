@@ -16,7 +16,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Keep the offline shell free of tasks and credentials. Ignore old browser data on sign-in. Encrypt local server records at rest. Exports are plaintext.
 - [x] S37. Implement JSON export, validation and confirmed restore.
 - [x] S37. Preview a Markdown checklist in Personal and import selected unchecked items. Verify filtering and duplicate suppression with synthetic files.
-- [ ] S37. Migrate private records only after individual review and explicit approval.
+- [x] S37. Closed without import at the owner’s request. No legacy task data belongs in the application.
 
 ## Accounts, collaboration and sources
 
@@ -31,11 +31,12 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Implement private email subject capture, one-off iCalendar import and in-browser dictation with consent.
 - [x] Read assigned Go board tasks through a command-line importer, with scope, schema, pagination and duplicate tests using synthetic records.
 - [x] Implement nine local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.
-- [x] S02. Implement Google and Microsoft web sign-in for configured environments. Check email fallback in a simulated browser.
+- [x] S02. Implement Google web sign-in for configured environments. Check email fallback in a simulated browser.
 - [x] S33. Preserve a draft on stale saves. Offer confirmed reconciliation of independent records. Reject overlapping appointments and same-record conflicts.
 - [x] S02, S33, S36. Implement reset from Settings and invalidate earlier sign-ins and paired clients across a service. Verify the cutoff and subsequent sign-in in automated tests.
 - [x] S33. Offer per-field resolution of compatible edits to one item. Reject simultaneous workflow changes, changes to linked records and scheduling conflicts.
-- [ ] S02, S36. Register and test real social accounts and verified account deletion.
+- [x] S02, S36. Require a recent Firebase session for deletion. Check ownership and purge private records and membership access.
+- [ ] S02, S36. Activate Google web sign-in using separate OAuth clients and verify live consent. Test hosted deletion with disposable identities.
 - [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
 - [x] S27–30. Named shared spaces with explicit members, separate manual and import privacy prompts, and batch category updates with per-item titles. Verify changes to membership and atomic submission.
 - [x] S29–30. Rename the organisation, withdraw a pending invite, offer or decline ownership, transfer administration on acceptance and allow members to leave. Verify revoked access with Go tests.
@@ -43,12 +44,14 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S16. Delegate on a private team board, accept or decline, propose and agree follow-up dates, reassign and track progress.
 - [x] S16. Surface incoming requests, accepted actions, waiting items, completions and due follow-ups from one team record in the main lists.
 - [x] S16. Add opt-in, private incoming request alerts while the team is open and generic daily or weekly reminders in a background tab.
-- [ ] S16. Closed-app delivery and explicit reconciliation of overlapping grants.
+- [x] S16. Reconcile overlapping grants. Test revocation, recipient privacy, opt-in Web Push and endpoint retirement.
+- [ ] S16. Test a real browser and Android device with notification permission, closed-app delivery and opt-out.
 - [x] S24–25. Combined private calendar snapshot across memberships, agenda, week and month views. Add category search, repeating next actions, matching alternatives and review prompts.
 - [x] S31–32. Implement OAuth for multiple accounts, server-side encrypted grants, per-collection private space mappings and bounded mail, calendar, Jira and Go previews. Test with simulated APIs.
-- [ ] S24–25, S31–32. Register OAuth clients, validate live consent flows, reconcile external edits, and implement background sync.
+- [x] S24–25, S31–32. Implement opt-in periodic online sync, repeat-event identity, private import, local conflict checks and confirmed Google Calendar writes. Test using simulated providers.
+- [ ] S24–25, S31–32. Register OAuth clients and run the [provider acceptance checks](docs/ACCEPTANCE.md).
 - [ ] S31–32. Verify live site and workspace isolation, refresh, grant expiry and revocation against real providers.
-- [x] S34. Implement owner-managed encrypted OpenAI, Claude and Grok profiles, personal local Ollama, a daily attempt cap, request previews, next-action selection and draft clarification. Test with simulated responses.
+- [x] S34. Implement owner-managed encrypted OpenAI, Claude, Gemini and Grok profiles, personal local Ollama and llama.cpp, a daily attempt cap, request previews, next-action selection and draft clarification. Test with simulated responses.
 - [x] S06. Save separate encrypted task recordings, review speech commands and request microphone permission on Android. Check audio isolation, type restrictions and confirmed command matching with synthetic data.
 - [x] S35. Implement a scoped remote MCP pilot, OAuth consent and revocation, six read tools and three opt-in writes. Test code replay, private scopes, request idempotency, team removal and revoked writes.
 - [x] S35. Pair a desktop stdio host through browser consent. Use real test Firebase sign-in with an isolated loopback Go server, verify nine advertised tools, duplicate capture and revocation and remove the test account.
@@ -58,7 +61,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S38. Optional Tally draft for completed tasks. Require actual minutes, produce a stable non-billable draft and leave submission to the user.
 - [ ] S38. Direct OAuth handoff to Tally, confirmation and reconciliation of accepted entries.
 - [x] S39. Provide product, help, privacy, access controls and distribution information within the task app.
-- [ ] S39. Approved legal and deletion process and separate marketing site. Chronological stays unchanged by instruction.
+- [x] S39. Independent product, support, privacy, terms and deletion pages. Sign-in remains the app entry.
+- [ ] Verify legal wording, operator and retention before commercial launch. Parent website integration is deferred.
 
 ## Further product work
 
@@ -70,10 +74,10 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S11–15. Edit times for future or all occurrences. Cancel a series. Use a conditional server write for duplicate-safe 10-minute reminders in a signed-in browser tab.
 - [ ] S18–26. Bulk changes, background review reminders, time zones and confirmed external writes.
 - [ ] S27–30. Add more roles, lifecycle operations and revocation tests across all integrated providers.
-- [ ] S31–33. Test live provider consent and incremental changes, provider-side filters, expiry, reconnects, retries and encrypted offline sync. Preview filtering is implemented.
+- [ ] S31–33. Test live provider consent and incremental changes, provider-side filters, expiry, reconnects, retries and failure recovery. Preview filtering is implemented. Offline task sync is out of scope.
 - [ ] S34–35. Hosted OAuth and compatibility tests in Claude, Grok and Copilot. Confirm client registrations and long-term authorisation requirements.
-- [ ] S36–39. Native provider sign-in, export scope, deletion and retention, timesheet prompts and product site.
-- [ ] Confirm publication name, application IDs, domains and operating budget. Re-estimate release stages after pilot feedback.
+- [ ] S36–39. Native provider sign-in, retention review and deferred timesheet handoff.
+- [ ] Confirm publication name and domain. The internal package is com.fiercespeed.closingtheloops. The NZD 10 combined budget alerts are configured. Re-estimate release stages after pilot feedback.
 
 ## Release engineering
 
@@ -96,7 +100,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Build an Android debug APK using Android SDK 36 tools and verify the APK signature and manifest.
 - [x] Configure opt-in upload of a signed Android bundle to a Play internal draft.
 - [x] Test a per-user Windows install, in-place reinstall, shortcut and uninstall using an isolated profile. Verify preservation of unrelated files.
-- [ ] Test a cross-version Windows upgrade with a trusted publisher signature and interactive WebView on a clean PC.
+- [ ] Test a cross-version Windows upgrade with a local testing signature and interactive WebView on a clean PC.
 - [x] Create a dedicated Android upload key, back it up in Secret Manager, protect the tag-only GitHub signing environment and verify the signed v0.2.0 AAB and payload. Exercise APK install, launch, resume, cold share and default microphone denial on an isolated Android 13 emulator.
 - [ ] Verify on physical hardware and complete Play registration, internal testing, policy checks and rollout.
 - [ ] Complete security, accessibility, backup/restore, spend checks and release sign-off.
@@ -114,5 +118,5 @@ A check means implemented and verified at the level stated. Open items include r
 | Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. The downloaded CI debug APK for revision `03f05d95` also passed v2 verification. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Android 13 emulator startup, resume and share passed. Physical device pending |
 | API | Go vet, API tests, GitHub race checks and container build passed. Two temporary Firebase test identities exercised the local API. Verified denial before joining, separate private data, single-use codes, stale-save rejection, delegation acceptance, access removal and rejection of a disabled account. Removed both test users |
 | Account email | Resend accepted SMTP authentication. Both Firebase projects use the branded relay. Both GitHub environments contain the mail secret. The gcloud run verified both Secret Manager values. Test project verification and password reset links delivered and used successfully on 14 December |
-| OAuth and AI | Simulated API tests cover consent state, credential isolation, Google and Microsoft calendar deduplication, Jira queries, Go assignment, request caps and adverse model responses. Local Ollama passed a real request through the Go service. No live cloud model or connector tests |
+| OAuth and AI | Simulated API tests cover consent state, credential isolation, calendar deduplication, Jira queries, Go assignment, request caps and adverse model responses. Local Ollama passed a real request through the Go service. No live cloud model or connector tests |
 | Automation | Workflow syntax checked with actionlint. GitHub environments and Firebase Auth configured. Both hosted environments live. Play promotion pending |

@@ -183,12 +183,12 @@ func TestAISecretsScopeVersionBudget(t *testing.T) {
 }
 func TestProviderBoundaries(t *testing.T) {
 	a := newAssistant(bytes.Repeat([]byte("x"), 32), true)
-	for _, provider := range []string{"openai", "claude", "grok", "local"} {
+	for _, provider := range []string{"openai", "claude", "grok", "gemini", "local", "llama"} {
 		a.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
 			if r.URL.String() != routes[provider] {
 				t.Fatal("wrong endpoint")
 			}
-			if provider == "local" {
+			if localModel(provider) {
 				info, hasDeadline := r.Context().Deadline()
 				if !hasDeadline || time.Until(info) < time.Minute {
 					t.Fatal("no local cold-start allowance")
@@ -198,7 +198,7 @@ func TestProviderBoundaries(t *testing.T) {
 					t.Fatal("missing local response constraints")
 				}
 			}
-			if provider == "local" && r.Header.Get("Authorization") != "" {
+			if localModel(provider) && r.Header.Get("Authorization") != "" {
 				t.Fatal("credential passed to local endpoint")
 			}
 			if provider == "claude" && r.Header.Get("x-api-key") == "" {

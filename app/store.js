@@ -21,6 +21,12 @@
         body: body ? JSON.stringify(body) : undefined,
       });
       if (abort.signal.aborted) throw Error('Session closed.');
+      if (r.status === 423)
+        throw Error('Transfer ownership of teams with other members before deleting your account.');
+      if (r.status === 428)
+        throw Error(
+          'Sign out and sign in again, then retry deletion within five minutes. A previous attempt may already have removed your records.',
+        );
       if (r.status === 422)
         throw Error(
           'Configure a model under Settings first. Hosted AI also needs the server encryption key.',

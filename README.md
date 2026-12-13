@@ -6,7 +6,9 @@
 
 [Open Closing the Loops](https://todo-c739d.web.app) · [Open the test environment](https://todo-test-3e90b.web.app) · [Release checklist](TODO.md)
 
-**Version 0.2 · pilot.** A working task app for web, Windows and Android. Capture a thought, decide its next action and choose work that fits the time before your next commitment. Start with an empty list. The [delivery checklist](TODO.md) distinguishes working features, tests and release work still to do.
+**Version 0.3 · pilot.** A working task app for web, Windows and Android. Capture a thought, decide its next action and choose work that fits the time before your next commitment. Start with an empty list. The [delivery checklist](TODO.md) distinguishes working features, tests and release work still to do.
+
+[Product and help](https://todo-c739d.web.app/about.html) · [Privacy](https://todo-c739d.web.app/privacy.html) · [Terms](https://todo-c739d.web.app/terms.html) · [Account deletion](https://todo-c739d.web.app/delete-account.html)
 
 ## Run the application
 
@@ -21,7 +23,7 @@ npm start
 
 Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts. To try the packaged Windows client against the running local server, run `ClosingTheLoops.exe --local` from its extracted directory. The test profile is separate from production.
 
-In **Settings → Account**, send a password reset or sign out everywhere. A global sign-out ends all active sessions and assistant access for this identity on this service. Open clients recheck when focused and periodically while visible. The local pilot and each hosted project are separate.
+In **Settings → Account**, send a password reset, sign out everywhere or delete your hosted account. Deletion requires a recent login. Transfer ownership of any team with other members first. A global sign-out ends all active sessions and assistant access for this identity on this service. Open clients recheck when focused and periodically while visible. The local pilot and each hosted project are separate.
 
 ### Personal work and organisations
 
@@ -43,11 +45,13 @@ Use **Today → Start guided sweep** to gather loose ends in four passes. **Proj
 
 If a space needs timesheets, turn on **Offer Tally drafts** in its settings. Choose **Tally draft** on a completed action. Provide actual minutes and review the description. The copyable draft is non-billable. Submission is a separate decision in a client connected to Tally.
 
-**Calendar → Combine my calendars** reads a private snapshot from your personal and organisation lists for the current session. It also accounts for those commitments when suggesting actions. Use Agenda, Week or Month to navigate. **Connections → Add account** supports multiple authorised Gmail, Outlook, Google Calendar, Microsoft calendar, Jira and Go accounts after [provider registration](docs/RELEASE.md#account-connections). Choose a collection, check private spaces, save its mapping and preview the items to import. The first space owns the task. Extra links show the same item without making it public. These are bounded, user-requested previews. Background synchronisation and provider updates remain planned.
+**Calendar → Combine my calendars** reads a private snapshot from your personal and organisation lists for the current session. It also accounts for those commitments when suggesting actions. Use Agenda, Week or Month to navigate. **Connections → Add account** supports multiple authorised Gmail, Google Calendar, Jira and Go accounts after [provider registration](docs/RELEASE.md#account-connections). Choose a collection, check private spaces, save its mapping and preview the items to import. The first space owns the task. Extra links show the same item without making it public. Enable automatic imports individually. Use **Sync now** or keep the list open for ten-minute checks. Source updates preserve local edits for review. Calendar writes require separate OAuth permission and confirmation of each appointment. Offline task edits are out of scope.
+
+Use **Manage access** to see overlapping sharing routes. Withdrawing one grant leaves other valid grants intact. **Device notifications** under the team board enables generic request and delegation alerts for supported browsers and configured Android builds. Turn them off on shared devices.
 
 ### Choose AI assistance
 
-Under **Settings → AI settings**, an individual or organisation owner can configure OpenAI, Claude and Grok separately. Enter the provider's model ID and key. For a personal list on the local server, Ollama can run without a cloud key. Start Ollama and choose an installed model such as `llama3.2:3b`. Local requests allow up to two minutes for loading. Choose the active model and set a daily request limit. Zero pauses AI. **Ask AI** on Today compares up to eight matching next actions. **Suggest a next action** in Clarify generates an editable draft. Both show the fields and destination before sending. Normal suggestions run without a model. Admins can enter prices per million tokens to estimate the daily spend from provider-reported usage. The view marks unmetered requests. The estimate excludes discounts and special charges. See [provider setup](docs/RELEASE.md#model-access).
+Under **Settings → AI settings**, an individual or organisation owner can configure OpenAI, Claude, Gemini and Grok separately. Enter the provider's model ID and key. For a personal list on the local server, Ollama (port 11434) or llama.cpp (port 8081) can run without a cloud key. Start Ollama and choose an installed model such as `llama3.2:3b`. Local requests allow up to two minutes for loading. Choose the active model and set a daily request limit. Zero pauses AI. **Ask AI** on Today compares up to eight matching next actions. **Suggest a next action** in Clarify generates an editable draft. Both show the fields and destination before sending. Normal suggestions run without a model. Admins can enter prices per million tokens to estimate the daily spend from provider-reported usage. The view marks unmetered requests. The estimate excludes discounts and special charges. See [provider setup](docs/RELEASE.md#model-access).
 
 ### Work through a list
 
@@ -78,7 +82,7 @@ Open [the interactive screen walkthrough](docs/screens.html) locally in a browse
 
 **Try Connections** — choose **Connections** in the sidebar, under **Settings** or in **Lists** on a phone. Capture also has a shortcut that preserves your draft. Everything in the walkthrough is simulated. No sign-in, email, calendar or Go account is contacted.
 
-- **Add email** → Google or Microsoft → choose an account → **Continue**. Select inboxes and folders, choose spaces, then **Connect account → Review items → Capture privately**. Find all connected mail and assigned work under **Inbox → Review sources**.
+- **Add email** → Google → choose an account → **Continue**. Select inboxes and folders, choose spaces, then **Connect account → Review items → Capture privately**. Find all connected mail and assigned work under **Inbox → Review sources**.
 - **Add calendar** → choose a provider and account → include **Team events** → select two spaces → **Connect account → View calendar**. The 09:50 briefing appears once. Under **Manage → Optional exceptions**, give Team events its own spaces or turn off availability to keep it visible without blocking time.
 - **Connect Go → Continue with Go** → choose one or more workspaces → **Connect account → Review items**. Repeat with the second sample account. Each workspace can have its own destination. **Connect Jira** works by site and project.
 

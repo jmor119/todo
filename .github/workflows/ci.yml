@@ -122,6 +122,7 @@ jobs:
           "$sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       - run: gradle -p android --no-daemon lintDebug assembleDebug bundleRelease
         env:
+          ANDROID_FIREBASE_KEY: ${{ vars.ANDROID_FIREBASE_KEY }}
           LOOPS_VERSION_CODE: ${{ github.run_number }}
       - run: python3 tools/check-package.py --apk android/app/build/outputs/apk/debug/app-debug.apk --bundle android/app/build/outputs/bundle/release/app-release.aab
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -158,7 +159,13 @@ jobs:
     timeout-minutes: 15
     if: startsWith(github.ref, 'refs/tags/v') && vars.PLAY_INTERNAL == 'true'
     environment: play-internal
+    permissions:
+      contents: read
+      id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Closing-the-Loops-android
@@ -179,10 +186,15 @@ jobs:
           echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
           jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar "$RUNNER_TEMP/signed.aab" packages/bundle/release/app-release.aab "$KEY_ALIAS"
           jarsigner -verify "$RUNNER_TEMP/signed.aab"
-      - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+      - id: publisher
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_PUBLISHER_JSON }}
-          packageName: com.fiercespeed.closingtheloops
-          releaseFiles: ${{ runner.temp }}/signed.aab
-          track: internal
-          status: draft
+          workload_identity_provider: projects/280606548665/locations/global/workloadIdentityPools/loops-play/providers/actions
+          service_account: loops-play@todo-c739d.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Prepare an internal testing draft
+        run: node tools/play-internal.mjs
+        env:
+          PLAY_TOKEN: ${{ steps.publisher.outputs.access_token }}

@@ -715,7 +715,101 @@
       );
     });
   }
+  // Never let an import alter the audience, revive a completed action or
+  // silently replace a locally edited task. Provider data stays in this list.
+  function feedMatch(data, row, link, collection) {
+    return data.items.find(
+      (i) =>
+        i.external === 'feed:' + row.key ||
+        (row.remoteId &&
+          i.calendarLink?.account === link.id &&
+          i.calendarLink?.collection === collection &&
+          i.calendarLink?.remoteId === row.remoteId) ||
+        (row.seriesKey && i.feedSeries === row.seriesKey),
+    );
+  }
+  function syncRows(data, link, collection, spaceIds, rows, reviewed = false) {
+    const stats = { added: 0, updated: 0, conflicts: 0 };
+    if (spaceIds.some((id) => !data.spaces.some((s) => s.id === id)))
+      throw Error('Choose the private spaces again for ' + link.label + '.');
+    const [space = '', ...also] = spaceIds;
+    for (const row of rows) {
+      const active = feedMatch(data, row, link, collection);
+      if (active && (active.detached || ['trash', 'done'].includes(active.list))) continue;
+      const start = row.start ? new Date(row.start) : null;
+      const snapshot = {
+        title: row.title,
+        ...(start
+          ? { date: day(start), time: start.toTimeString().slice(0, 5), minutes: row.minutes }
+          : row.day
+            ? { date: row.day }
+            : {}),
+      };
+      if (active) {
+        const prior = active.feedSnapshot;
+        const links = [...new Set([...(active.also || []), ...spaceIds])].filter((s) => s !== active.space);
+        if (JSON.stringify(links) !== JSON.stringify(active.also || [])) {
+          active.also = links;
+          stats.updated++;
+        }
+        if (!prior || active.feedAccount !== link.id || active.feedCollection !== collection) continue;
+        if (
+          JSON.stringify(prior) === JSON.stringify(snapshot) &&
+          (!start || active.calendarLink?.etag === row.etag)
+        )
+          continue;
+        const safe =
+          Object.keys(prior).every((k) => prior[k] === active[k]) &&
+          Object.keys(prior).join() === Object.keys(snapshot).join() &&
+          (start ? active.list === 'event' : row.day ? active.list === 'tickler' : active.list === 'inbox');
+        if (!safe && !reviewed) {
+          stats.conflicts++;
+          continue;
+        }
+        if (
+          !safe &&
+          ((start && active.list !== 'event') ||
+            (row.day && active.list !== 'tickler') ||
+            (!start && !row.day && active.list !== 'inbox'))
+        ) {
+          stats.conflicts++;
+          continue;
+        }
+        const candidate = { ...active, ...snapshot };
+        if (start && overlaps(data, candidate).length && !reviewed) {
+          stats.conflicts++;
+          continue;
+        }
+        Object.assign(active, snapshot);
+        record(active, 'Refreshed from source', new Date());
+        stats.updated++;
+      }
+      const i = active || capture(data, row.title, space);
+      if (!active) {
+        if (start || row.day) decide(data, i.id, { ...snapshot, list: start ? 'event' : 'tickler', space });
+        i.also = also;
+        i.source = link.label;
+        stats.added++;
+      }
+      i.external = 'feed:' + row.key;
+      i.feedSnapshot = snapshot;
+      i.feedAccount = link.id;
+      i.feedCollection = collection;
+      if (row.seriesKey) i.feedSeries = row.seriesKey;
+      if (start && row.remoteId)
+        i.calendarLink = {
+          account: link.id,
+          collection,
+          remoteId: row.remoteId,
+          etag: row.etag || '',
+          instant: row.start,
+        };
+    }
+    return stats;
+  }
   const api = {
+    syncRows,
+    feedMatch,
     changeSeries,
     reminders,
     suspend,

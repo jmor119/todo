@@ -18,6 +18,19 @@ public final class MainActivity extends Activity {
     private PermissionRequest microphone;
     private static final int AUDIO_PERMISSION = 31;
     private static final String RECORD = android.Manifest.permission.RECORD_AUDIO;
+    private static final int NOTIFICATION_PERMISSION = 52;
+    private boolean pendingToken;
+    private void readToken() {
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                .addOnCompleteListener(task->returnToken(task.isSuccessful()?task.getResult():""));
+        } catch (IllegalStateException e) { returnToken(""); }
+    }
+    private void returnToken(String token) {
+        pendingToken=false;
+        if (!isDestroyed() && HOME.equals(browser.getUrl()) && token!=null)
+            browser.evaluateJavascript("window.receivePushToken?.("+JSONObject.quote(token)+")",null);
+    }
     private String backup;
     private String share;
 
@@ -39,7 +52,18 @@ public final class MainActivity extends Activity {
         browser.addJavascriptInterface(new BackupWriter(), "LoopsNative");
         browser.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
-                return !HOME.equals(request.getUrl().toString());
+                Uri u = request.getUrl();
+                if (request.isForMainFrame() && "https".equals(u.getScheme()) &&
+                    "appassets.androidplatform.net".equals(u.getAuthority()) &&
+                    u.getPath()!=null && u.getPath().matches("/(terms|privacy|about|delete-account)[.]html")) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://todo-c739d.web.app"+u.getPath())));
+                    } catch (android.content.ActivityNotFoundException e) {
+                        Toast.makeText(MainActivity.this,"Open todo-c739d.web.app in a browser.",Toast.LENGTH_LONG).show();
+                    }
+                    return true;
+                }
+                return !HOME.equals(u.toString());
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
                 Uri u = request.getUrl();
@@ -101,6 +125,11 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
         super.onRequestPermissionsResult(code,names,results);
+        if (code==NOTIFICATION_PERMISSION) {
+            if (results.length==1 && results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED) readToken();
+            else returnToken("");
+            return;
+        }
         if (code!=AUDIO_PERMISSION || microphone==null) return;
         PermissionRequest request=microphone;
         microphone=null;
@@ -111,6 +140,16 @@ public final class MainActivity extends Activity {
     }
 
     private final class BackupWriter {
+        @JavascriptInterface public void pushToken(boolean enabling) {
+            runOnUiThread(()->{
+                if (!HOME.equals(browser.getUrl()) || pendingToken) return;
+                pendingToken=true;
+                if (enabling && android.os.Build.VERSION.SDK_INT>=33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFICATION_PERMISSION);
+                } else readToken();
+            });
+        }
         @JavascriptInterface public void save(String text) {
             runOnUiThread(()->{
                 if(!HOME.equals(browser.getUrl()) || backup!=null)return;
