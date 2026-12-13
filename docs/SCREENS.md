@@ -1,5 +1,7 @@
 # Closing the Loops · screen plan
 
+**S07–09, S13, S24 and S37 in the pilot.** Inbox → Clarify → Save for later → sign in again → Clarify. Split a note or merge notes with matching spaces. Verify the original captures in Reference. Calendar → Add appointment → Repeat appointment → Total appointments. Verify a conflicting occurrence blocks the full batch. Done → open task → Correct finish time → reason → History. Personal → Settings → Choose checklist → preview and select. Declining import leaves the original unchanged.
+
 **S04, S16, S17 and S38 in the pilot.** Settings → Edit preferences → Daily check-in while open. Weekly Review → Agendas → Add topic → Person or meeting → optional calendar date. Organisation → Next Actions or Waiting For → Review on team board. Complete one delegation and check both members see the single result in Done. Manage spaces → Edit → Offer Tally drafts → Done → Tally draft → supply minutes → review and copy. No automatic entry is sent.
 
 **S27–30 in the pilot.** Today → Open team board → Create shared space → select members. Manage spaces → Edit sets independent manual and imported review prompts. Task detail → Share an update, or Today → Share category → choose private space and category → write separate titles → preview recipients → confirm. Test removing someone, adding someone and then checking earlier posts. Keep source content out of the recipient view.

@@ -44,13 +44,15 @@ type group struct {
 	ID          string
 	Name        string
 	Owner       string
+	Successor   string `json:",omitempty"`
 	Members     map[string]member
 	Invitations map[string]invitation
 }
 type summary struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Role string `json:"role"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Role  string `json:"role"`
+	Offer bool   `json:"offer,omitempty"`
 }
 type guard struct {
 	Next    *guard
@@ -84,7 +86,7 @@ func (g group) describe(uid string) summary {
 	if uid == g.Owner {
 		role = "owner"
 	}
-	return summary{g.ID, g.Name, role}
+	return summary{g.ID, g.Name, role, g.Successor == uid}
 }
 func (s service) group(ctx context.Context, id string) (group, *guard, error) {
 	var g group
@@ -146,7 +148,7 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 		if name == "" || len(name) > 100 {
 			return nil, invalid
 		}
-		g = group{newID(), name, actor.UID, map[string]member{actor.UID: {actor.Email, newID()}}, map[string]invitation{}}
+		g = group{ID: newID(), Name: name, Owner: actor.UID, Members: map[string]member{actor.UID: {actor.Email, newID()}}, Invitations: map[string]invitation{}}
 	} else {
 		if req.Action == "join" {
 			id, secret, ok := strings.Cut(req.Code, ".")
@@ -161,10 +163,52 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 		}
 		g = existing
 		version = check.Version
-		if req.Action != "join" && g.Owner != actor.UID {
-			return nil, forbidden
+		_, memberOfGroup := g.Members[actor.UID]
+		switch req.Action {
+		case "join":
+		case "leave":
+			if !memberOfGroup || g.Owner == actor.UID {
+				return nil, forbidden
+			}
+		case "acceptOwner", "declineOwner":
+			if !memberOfGroup || g.Successor != actor.UID {
+				return nil, forbidden
+			}
+		default:
+			if g.Owner != actor.UID {
+				return nil, forbidden
+			}
 		}
 		switch req.Action {
+		case "rename":
+			if !validText(req.Name, 100) {
+				return nil, invalid
+			}
+			g.Name = strings.TrimSpace(req.Name)
+		case "cancelInvite":
+			if _, ok := g.Invitations[req.Code]; !ok {
+				return nil, conflict
+			}
+			delete(g.Invitations, req.Code)
+		case "offerOwner":
+			if _, ok := g.Members[req.Member]; !ok || req.Member == g.Owner {
+				return nil, forbidden
+			}
+			if g.Successor != "" {
+				return nil, conflict
+			}
+			g.Successor = req.Member
+		case "declineOwner", "cancelOwner":
+			g.Successor = ""
+		case "acceptOwner":
+			g.Owner, g.Successor = actor.UID, ""
+			g.Invitations = map[string]invitation{}
+		case "leave":
+			delete(g.Members, actor.UID)
+			if g.Successor == actor.UID {
+				g.Successor = ""
+			}
+			result = summary{ID: "personal", Name: "Personal", Role: "private"}
 		case "invite":
 			email := strings.ToLower(strings.TrimSpace(req.Email))
 			if !strings.Contains(email, "@") || len(email) > 254 {
@@ -201,12 +245,21 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 			for uid, m := range g.Members {
 				members = append(members, map[string]string{"id": uid, "email": m.Email, "role": g.describe(uid).Role})
 			}
-			return map[string]any{"members": members}, nil
+			invites := []obj{}
+			for id, pending := range g.Invitations {
+				if pending.Until > time.Now().Unix() {
+					invites = append(invites, obj{"id": id, "email": pending.Email, "until": pending.Until})
+				}
+			}
+			return obj{"members": members, "invitations": invites, "successor": g.Successor}, nil
 		case "remove":
 			if _, ok := g.Members[req.Member]; !ok || req.Member == g.Owner {
 				return nil, forbidden
 			}
 			delete(g.Members, req.Member)
+			if g.Successor == req.Member {
+				g.Successor = ""
+			}
 		default:
 			return nil, invalid
 		}
@@ -235,7 +288,7 @@ func (s service) operate(ctx context.Context, actor principal, r *http.Request) 
 		if e != nil {
 			return nil, e
 		}
-		return map[string]any{"email": actor.Email, "tenants": append([]summary{{"personal", "Personal", "private"}}, groups...)}, nil
+		return map[string]any{"email": actor.Email, "tenants": append([]summary{{"personal", "Personal", "private", false}}, groups...)}, nil
 	}
 	if len(r.Header.Values("X-Loops-Tenant")) != 1 {
 		return nil, invalid

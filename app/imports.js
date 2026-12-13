@@ -42,5 +42,31 @@
       };
     });
   }
-  root.Imports = { events };
+  function markdown(raw, data) {
+    const normal = (title) => title.trim().replace(/\s+/g, ' ').toLowerCase();
+    const seen = new Set(data.items.flatMap((i) => [normal(i.input), normal(i.title)]));
+    const tasks = [];
+    let fence = '',
+      skipped = 0;
+    for (const line of raw.split(/\r?\n/)) {
+      const mark = line.trim().match(/^(`{3,}|~{3,})/)?.[1];
+      if (mark) {
+        if (!fence) fence = mark;
+        else if (mark.startsWith(fence)) fence = '';
+        continue;
+      }
+      if (fence) continue;
+      const title = line.match(/^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.+)$/)?.[1]?.trim();
+      if (!title) continue;
+      if (title.length > 300 || seen.has(normal(title))) {
+        skipped++;
+        continue;
+      }
+      tasks.push(title);
+      seen.add(normal(title));
+      if (tasks.length > 500) throw Error('Choose a smaller checklist with up to 500 open tasks.');
+    }
+    return { tasks, skipped };
+  }
+  root.Imports = { events, markdown };
 })(globalThis);

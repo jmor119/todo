@@ -17,17 +17,19 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts.
+Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts. To try the packaged Windows client against the running local server, run `ClosingTheLoops.exe --local` from its extracted directory. The test profile is separate from production.
 
 ### Personal work and organisations
 
-Start in **Personal**. Under **Manage** create an organisation or join with an invitation code. Owners can invite a verified email and manage members. Give the code to that person privately. Codes expire in 24 hours and work once. Switch organisations from the header. The selected list, spaces, calendar and review are private to your membership, including when you own an organisation. Use **Team board** to allow incoming capture requests, review them privately or accept a delegation. In task details choose **Share an update** to write a separate title, optionally include status, a date or a category and preview the audience. These are snapshots. The original task stays private. The board supports proposing dates, reassigning, starting and completing a delegation. The Inbox, Next Actions, Waiting For and Done views show live team commitments separately from the private tasks when viewing all spaces. Today flags follow-ups due and offers requiring a reply.
+Start in **Personal**. Under **Manage** create an organisation or join with an invitation code. Owners can invite a verified email, rename their organisation and withdraw invitations. To hand over administration, offer ownership in **Manage members**. The next owner accepts or declines from **Manage**. Accepting cancels pending invitations. Members can leave. Export personal work from that organisation first because rejoining creates a fresh list. Give the code to that person privately. Codes expire in 24 hours and work once. Switch organisations from the header. The selected list, spaces, calendar and review are private to your membership, including when you own an organisation. Use **Team board** to allow incoming capture requests, review them privately or accept a delegation. In task details choose **Share an update** to write a separate title, optionally include status, a date or a category and preview the audience. These are snapshots. The original task stays private. The board supports proposing dates, reassigning, starting and completing a delegation. The Inbox, Next Actions, Waiting For and Done views show live team commitments separately from the private tasks when viewing all spaces. Today flags follow-ups due and offers requiring a reply.
 
 Owners can create a **shared space** with a subset of a team. Adding people never releases older updates. Removing someone withdraws their access. Choose **Share category** to select one private space and category, write up to 12 shared titles and check the recipient list before sending. In **Manage spaces** choose separate privacy prompts for manual and imported work. Neither choice publishes anything automatically.
 
 ### Use voice or an assistant
 
 Open a task title and select **Private voice note** to record, listen and save a short encrypted clip. In browsers with speech recognition, **Capture → Voice command** accepts phrases such as “Start phone Pat” or “Complete book flights”. A progress change needs a matching title and a confirmation. Ambiguous commands become private drafts.
+
+For a desktop assistant, run `node tools/bridge.mjs` as its stdio server while the local app is running. Ask it to call `connect`, open the link yourself and select one list and space. Access is read-only by default and can be revoked under Settings. Add `--write` only if the assistant should be able to change tasks.
 
 The [MCP guide](docs/RELEASE.md#mcp-pilot) describes the local stdio and hosted OAuth endpoints, individual tool scopes and revocation. Live remote clients require deployment and compatibility checks.
 
@@ -46,12 +48,12 @@ Under **Settings → AI settings**, an individual or organisation owner can conf
 ### Work through a list
 
 1. Choose **Capture** or press **C**. Type a thought. Select **+ New space** to name a grouping now, or leave it unfiled.
-2. Choose **Clarify**. Identify a physical action, optional project outcome, context, effort and priority. File information as Reference, incubate it, record a wait or choose Done after doing a two-minute action.
-3. Add a timed appointment under **Calendar**. In **Today**, adjust the time available, context and energy. Press **Ctrl+K** to search. Start, pause, resume, complete or reopen work and inspect its history.
+2. Choose **Clarify**. Identify a physical action, optional project outcome, context, effort and priority. File information as Reference, incubate it, record a wait or choose Done after doing a two-minute action. **Save for later** preserves partial decisions. Split an Inbox note or merge related ones in the same space. The originals go to Reference.
+3. Add a timed appointment under **Calendar**, once or as up to 52 individual occurrences. In **Today**, adjust the time available, context and energy. Press **Ctrl+K** to search. Start, pause, resume, complete or reopen work and inspect its history. Use **Correct finish time** on a completed task to amend the date with a reason.
 4. Use **All lists** for Tickler, Someday / Maybe, Trash and Settings. The Weekly Review saves progress across sessions.
 5. Under **Connections**, review a selected email subject, import a one-off calendar export, or review [assigned Go tasks](docs/LIVEREM-GO.md). These imports are user-initiated.
 
-**Storage and recovery** — Sessions live in memory and expire after 15 minutes idle or 55 minutes total. Sign out on a shared computer. The offline shell contains no private work. The development server keeps `private/lists.enc` and its separate key file in the same local directory. Protect the OS account and back up both files securely. An administrator with access to both can read local data. The cloud API uses Firestore with version checks. Use **Refresh** to reconcile changes from another device. Exported JSON is plaintext. Restoring a backup replaces the current list after confirmation. Legacy browser and Markdown records stay untouched and are never assigned automatically to a new account.
+**Storage and recovery** — Sessions live in memory and expire after 15 minutes idle or 55 minutes total. Sign out on a shared computer. The offline shell contains no private work. The development server keeps `private/lists.enc` and its separate key file in the same local directory. Protect the OS account and back up both files securely. An administrator with access to both can read local data. The cloud API uses Firestore with version checks. If another device has saved independent changes, confirm the proposed merge. Copy competing edits before using **Refresh**. Exported JSON is plaintext. Restoring a backup replaces the current list after confirmation. Legacy browser and Markdown records stay untouched and are never assigned automatically to a new account.
 
 ## Build and test
 
@@ -117,6 +119,6 @@ The public product pages belong in the existing FierceSpeed site in Chronologica
 
 ## Existing records
 
-The original Markdown lists, dashboard, templates and time logs remain local. Git excludes them alongside credentials, recordings and exports. The planned importer previews changes and places unreviewed work in a private Inbox. Use synthetic data in source, tests, issue reports and screenshots.
+The original Markdown lists, dashboard, templates and time logs remain local. Git excludes them alongside credentials, recordings and exports. To import a checklist, switch to Personal and choose **Settings → Choose checklist**. Review unchecked Markdown tasks, select individual titles and confirm. The importer skips duplicates and completed items. It leaves your files unchanged. Use synthetic data in source, tests, issue reports and screenshots.
 
 [Source repository](https://github.com/jmor119/todo)

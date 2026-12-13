@@ -101,3 +101,62 @@ test('Tally draft needs space consent and actual minutes, and is repeatable and 
   assert.equal(entry.arguments.data.billable, false);
   assert.doesNotMatch(JSON.stringify(entry), /Private note|Discuss draft/);
 });
+test('reconciling independent sessions preserves both records and stops on overlap', () => {
+  const base = D.blank();
+  const id = D.capture(base, 'Flight').id,
+    draft = structuredClone(base),
+    remote = structuredClone(base);
+  D.decide(draft, id, { list: 'ready', title: 'Check flights' });
+  const item = D.capture(remote, 'Get groceries');
+  remote.revision += 1;
+  const { merged, changes } = D.reconcile(base, draft, remote);
+  assert.equal(merged.revision, 2);
+  assert.deepEqual(changes, ['Check flights']);
+  assert.equal(merged.items.length, 2);
+  assert.equal(merged.items[0].id, item.id);
+  assert.equal(remote.items[1].list, 'inbox');
+  D.decide(remote, id, { list: 'waiting', title: 'Get quote', who: 'Travel agent' });
+  assert.throws(() => D.reconcile(base, draft, remote), /Both sessions/);
+  const a = D.blank(),
+    b = D.blank();
+  for (const d of [a, b])
+    D.decide(d, D.capture(d, 'Meeting').id, {
+      title: 'Meeting',
+      list: 'event',
+      date: '2027-01-05',
+      time: '10:00',
+    });
+  assert.throws(() => D.reconcile(D.blank(), a, b), /Both sessions/);
+});
+test('monthly event sets keep local time and dated changes preserve history', () => {
+  const d = D.blank();
+  const first = D.capture(d, 'Review');
+  const event = { title: 'Review', list: 'event', time: '12:00', date: '2027-01-31' };
+  D.decide(d, first.id, event);
+  const rows = D.appointments(d, first, 'monthly', 3);
+  assert.deepEqual(
+    rows.map((i) => i.date),
+    ['2027-01-31', '2027-02-28', '2027-03-31'],
+  );
+  assert.equal(new Set(rows.map((i) => i.id)).size, 3);
+  D.decide(d, first.id, { ...event, time: '11:00' });
+  assert.match(first.history.at(-2).action, /12:00 to 2027-01-31 11:00/);
+  assert.equal(rows[1].time, '12:00');
+  const action = D.capture(d, 'Send message');
+  const now = new Date('2027-01-02T09:00');
+  D.decide(d, action.id, { list: 'done', title: action.title }, now);
+  assert.throws(() => D.correctCompletion(d, action.id, '2027-01-02', '10:00', 'Later', now));
+  D.correctCompletion(d, action.id, '2027-01-01', '15:30', 'Missed yesterday', now);
+  assert.equal(D.day(new Date(action.completed)), '2027-01-01');
+  assert.match(action.history.at(-1).action, /Missed yesterday/);
+  assert(action.history.at(-1).action.includes(now.toISOString()));
+});
+test('regrouping notes cannot merge different private filing destinations', () => {
+  const d = D.blank(),
+    id = D.space(d, 'Work'),
+    one = D.capture(d, 'x', id),
+    two = D.capture(d, 'y');
+  assert.throws(() => D.regroup(d, [one.id, two.id], ['combined']), /same space/);
+  assert.equal(d.items.length, 2);
+  assert.equal(one.list, 'inbox');
+});

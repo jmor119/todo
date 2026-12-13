@@ -55,3 +55,53 @@ test('MCP capture, clarification and completion share the same domain and versio
   assert.equal((await get('change_progress', { id, action: 'Complete' })).list, 'done');
   assert.equal(db.data.revision, 3);
 });
+test('paired stdio connects through exact loopback, validates state and handles revocation', async (t) => {
+  const { bridge } = await import('../tools/bridge.mjs');
+  const { createHash } = require('node:crypto');
+  assert.throws(() => bridge({ target: 'https://other.invalid/' }), /Unknown target/);
+  let challenge,
+    events = 0,
+    revoked = false;
+  const app = bridge({
+    notify: () => events++,
+    fetcher: async (url, r) => {
+      assert.equal(r.redirect, 'error');
+      if (url === 'http://127.0.0.1:4173/oauth/token') {
+        assert.equal(r.body.get('code'), 'synthetic');
+        assert.equal(createHash('sha256').update(r.body.get('code_verifier')).digest('base64url'), challenge);
+        return Response.json({
+          scope: 'tasks.read',
+          token_type: 'Bearer',
+          access_token: 'private-test',
+          expires_in: 900,
+        });
+      }
+      assert.equal(url, 'http://127.0.0.1:4173/mcp');
+      assert.equal(r.headers.Authorization, 'Bearer private-test');
+      return revoked
+        ? new Response(null, { status: 401 })
+        : Response.json({ jsonrpc: '2.0', id: 1, result: { tools: [{ name: 'get_item' }] } });
+    },
+  });
+  t.after(() => app.close());
+  const invoke = (method, params) => app.handle({ jsonrpc: '2.0', id: 1, method, params });
+  await invoke('initialize');
+  assert.equal((await invoke('tools/list')).result.tools[0].name, 'connect');
+  const start = await invoke('tools/call', { name: 'connect' });
+  const first = new URL(start.result.content[0].text.split('\n').pop());
+  const url = new URL(first.searchParams.get('redirect_uri'));
+  assert.equal(url.href, 'http://127.0.0.1:4174/finish');
+  challenge = first.searchParams.get('code_challenge');
+  assert.equal(first.searchParams.get('scope'), 'tasks.read');
+  url.searchParams.set('code', 'synthetic');
+  assert.equal((await fetch(url)).status, 400);
+  url.searchParams.set('state', first.searchParams.get('state'));
+  const res = await fetch(url);
+  assert.equal(res.status, 200);
+  assert.doesNotMatch(await res.text(), /private-test/);
+  assert.equal(events, 1);
+  assert.equal((await invoke('tools/list')).result.tools[0].name, 'get_item');
+  revoked = true;
+  assert.equal((await invoke('tools/list')).result.tools[0].name, 'connect');
+  assert.equal(events, 2);
+});

@@ -344,7 +344,7 @@ window.LoopsWorkspace = function (ui) {
     ...(kind === 'share' && board.members.length ? [['all', 'All current members']] : []),
     ...(kind === 'share'
       ? (board.rooms || [])
-          .filter((r) => r.people.length > 1)
+          .filter((r) => r.people.length > 1 && r.people.includes(board.me))
           .map((r) => ['space:' + r.id, 'Shared space · ' + r.name])
       : []),
     ...board.members.filter((m) => kind === 'share' || m.intake).map((m) => [m.id, m.email]),

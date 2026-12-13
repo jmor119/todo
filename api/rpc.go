@@ -266,6 +266,7 @@ func (s service) remoteTool(ctx context.Context, path string, gc *guard, g acces
 		if args["date"] != nil && slices.Contains([]string{"ready", "waiting", "agenda", "tickler"}, asString(args["list"])) {
 			target["date"] = args["date"]
 		}
+		delete(target, "draft")
 		action = "Clarified"
 	case "change_progress":
 		operation := asString(args["action"])

@@ -15,7 +15,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S17. Group agenda topics by meeting or person. Add an optional calendar date and open Agendas from Weekly Review.
 - [x] Keep the offline shell free of tasks and credentials. Ignore old browser data on sign-in. Encrypt local server records at rest. Exports are plaintext.
 - [x] S37. Implement JSON export, validation and confirmed restore.
-- [ ] S37. Migrate private Markdown only after a preview and explicit approval.
+- [x] S37. Preview a Markdown checklist in Personal and import selected unchecked items. Verify filtering and duplicate suppression with synthetic files.
+- [ ] S37. Migrate private records only after individual review and explicit approval.
 
 ## Accounts, collaboration and sources
 
@@ -31,10 +32,12 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Read assigned Go board tasks through a command-line importer, with scope, schema, pagination and duplicate tests using synthetic records.
 - [x] Implement nine local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.
 - [x] S02. Implement Google and Microsoft web sign-in for configured environments. Check email fallback in a simulated browser.
-- [ ] S02, S33, S36. Register and test real social accounts, device-wide revocation, conflict resolution and verified deletion. Check delivered verification and recovery links.
+- [x] S33. Preserve a draft on stale saves. Offer confirmed reconciliation of independent records. Reject overlapping appointments and same-record conflicts.
+- [ ] S02, S33, S36. Register and test real social accounts, device-wide revocation and verified deletion. Check delivered verification and recovery links.
 - [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
 - [x] S27–30. Named shared spaces with explicit members, separate manual and import privacy prompts, and batch category updates with per-item titles. Verify changes to membership and atomic submission.
-- [ ] S29–30. Team lifecycle, additional roles, templates and approved team automation rules.
+- [x] S29–30. Rename the organisation, withdraw a pending invite, offer or decline ownership, transfer administration on acceptance and allow members to leave. Verify revoked access with Go tests.
+- [ ] S29–30. Additional roles, templates and approved team automation rules.
 - [x] S16. Delegate on a private team board, accept or decline, propose and agree follow-up dates, reassign and track progress.
 - [x] S16. Surface incoming requests, accepted actions, waiting items, completions and due follow-ups from one team record in the main lists.
 - [ ] S16. Notification delivery and handling of overlapping grants.
@@ -45,6 +48,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S34. Implement owner-managed encrypted OpenAI, Claude and Grok profiles, personal local Ollama, a daily attempt cap, request previews, next-action selection and draft clarification. Test with simulated responses.
 - [x] S06. Save separate encrypted task recordings, review speech commands and request microphone permission on Android. Check audio isolation, type restrictions and confirmed command matching with synthetic data.
 - [x] S35. Implement a scoped remote MCP pilot, OAuth consent and revocation, six read tools and three opt-in writes. Test code replay, private scopes, request idempotency, team removal and revoked writes.
+- [x] S35. Pair a desktop stdio host through browser consent. Use real test Firebase sign-in with an isolated loopback Go server, verify nine advertised tools, duplicate capture and revocation and remove the test account.
 - [ ] S34–35. Vendor usage and spend reporting, live model tests and broader MCP parity.
 - [x] S38. Optional Tally draft for completed tasks. Require actual minutes, produce a stable non-billable draft and leave submission to the user.
 - [ ] S38. Direct OAuth handoff to Tally, confirmation and reconciliation of accepted entries.
@@ -54,11 +58,13 @@ A check means implemented and verified at the level stated. Open items include r
 
 - [x] S04. Opt-in in-app daily check-in while open.
 - [ ] S04, S06, S10. Background reminders and on-device microphone, playback and permission checks.
-- [ ] S07–09. Split and merge, resume interrupted clarification, support files and source provenance controls.
-- [ ] S11–15. Correct dates with an audit trail, recurring calendar events, multi-step outcomes and duplicate-safe reminders.
-- [ ] S18–26. Bulk changes, review reminders, full-text history, time zones, recurring events and confirmed external writes.
+- [x] S07–09. Save and resume a clarification. Split or merge Inbox notes within matching space links. Preserve originals in Reference.
+- [ ] S07–09. Support files and source provenance controls.
+- [x] S11–15. Correct finish times with a reason and a history entry. Generate up to 52 individual repeating appointments, checking overlaps before saving.
+- [ ] S11–15. Series-wide editing and duplicate-safe reminders.
+- [ ] S18–26. Bulk changes, background review reminders, time zones and confirmed external writes.
 - [ ] S27–30. Add more roles, lifecycle operations and revocation tests across all integrated providers.
-- [ ] S31–33. Test live provider consent and incremental changes, inbox filters, expiry, reconnects, retries, merge UI and encrypted offline sync.
+- [ ] S31–33. Test live provider consent and incremental changes, inbox filters, expiry, reconnects, retries, same-record merge UI and encrypted offline sync.
 - [ ] S34–35. Hosted OAuth and compatibility tests in Claude, Grok and Copilot. Confirm client registrations and long-term authorisation requirements.
 - [ ] S36–39. Native provider sign-in, export scope, deletion and retention, timesheet prompts and product site.
 - [ ] Confirm publication name, application IDs, domains and operating budget. Re-estimate release stages after pilot feedback.
@@ -89,9 +95,10 @@ A check means implemented and verified at the level stated. Open items include r
 | Check | Result |
 | --- | --- |
 | Web build and loopback HTTP | Built from an asset allowlist. Root returned HTTP 200 |
+| Local pilot | [Windows launcher source](windows/Program.cs) supports a separate local test profile with `--local`. Tested the loopback server and all 15 built assets with real Firebase authentication and a scripted MCP client. Windows user-interface launch still needs manual verification. |
 | Previous package baseline | Web build `4472932755f1ce06`. All ten assets matched the local HTTP responses, Windows folder and signed debug APK. Local distribution checksums are in `outputs/SHA256SUMS.txt` |
-| Node | 29 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
-| Playwright | Six cases passed across desktop and phone on GitHub Actions. Local worker creation returned EPERM. Sign-in and registration screens also checked in Chrome |
+| Node | 36 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
+| Playwright | Eight cases passed across desktop and phone on GitHub Actions. Local worker creation returned EPERM. Sign-in and registration screens also checked in Chrome |
 | Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. Interactive launch remains unverified |
 | Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |
 | API | Go vet, API tests, GitHub race checks and container build passed. The built sign-in form opened a temporary verified Firebase account against the development API. Unrelated organisation access returned 403. After disabling that user the API returned 401. Removed the test account |

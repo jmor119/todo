@@ -18,6 +18,7 @@ async function open(t, saved = null, signedOut = false) {
   });
   w.addEventListener('error', (e) => errors.push(e.message));
   w.structuredClone = structuredClone;
+  w.confirm = () => false;
   Object.defineProperty(w, 'crypto', { value: require('node:crypto').webcrypto });
   w.TextEncoder = TextEncoder;
   w.TextDecoder = TextDecoder;
@@ -617,4 +618,72 @@ test('delegation views use current team state and disappear on account change', 
   await tick();
   assert.equal(a.d.querySelector('[data-commitments]'), null);
   assert(!a.d.body.textContent.includes('Finished task'));
+});
+test('Markdown import previews only unchecked tasks and requires individual selection', async (t) => {
+  const a = await open(t);
+  const raw =
+    '# Project\n- [x] Done\n- [ ] First\n- [ ] first\n* [ ] Second\n~~~\n- [ ] Example only\n~~~\n- [ ] <em>plain</em>';
+  const preview = async () => {
+    await a.click('Settings');
+    const el = a.field('checklistFile');
+    Object.defineProperty(el, 'files', {
+      configurable: true,
+      value: [{ size: raw.length, text: async () => raw }],
+    });
+    el.dispatchEvent(new a.w.Event('change', { bubbles: true }));
+    await tick();
+  };
+  await preview();
+  const boxes = a.d.querySelectorAll('dialog [name=selected]');
+  assert.equal(boxes.length, 3);
+  assert.equal(a.d.querySelector('dialog em'), null);
+  assert.equal(boxes[0].checked, false);
+  await a.click('Import selected');
+  assert.equal(a.state(), null);
+  boxes[1].checked = true;
+  await a.click('Import selected');
+  assert.equal(a.state().items.length, 1);
+  assert.equal(a.state().items[0].title, 'Second');
+  await preview();
+  assert.equal(a.d.querySelectorAll('dialog [name=selected]').length, 2);
+});
+test('interrupting clarification keeps the original and resumes the selected decision', async (t) => {
+  const a = await open(t);
+  await a.click('Capture');
+  a.set('title', 'Check on keys');
+  await a.click('Save to Inbox');
+  await a.click('Clarify');
+  a.set('list', 'waiting');
+  a.set('who', 'Jo');
+  a.set('title', 'Key collection');
+  await a.click('Save for later');
+  assert.equal(a.state().items[0].title, 'Check on keys');
+  const b = await open(t, a.save());
+  await b.click('Inbox', 'aside');
+  await b.click('Clarify');
+  assert.equal(b.field('who').value, 'Jo');
+  assert.equal(b.field('list').value, 'waiting');
+  await b.click('Save decision');
+  const item = b.state().items[0];
+  assert.equal(item.title, 'Key collection');
+  assert.equal(item.input, 'Check on keys');
+  assert.equal(item.draft, undefined);
+});
+test('splitting and merging Inbox notes retains private originals in Reference', async (t) => {
+  const a = await open(t);
+  await a.click('Capture');
+  a.set('title', 'Book flights and pack');
+  await a.click('Save to Inbox');
+  await a.click('Clarify');
+  await a.click('Split note');
+  a.set('titles', 'Book flights\nPack');
+  await a.click('Split into notes');
+  assert.equal(a.state().items.length, 3);
+  await a.click('Clarify');
+  await a.click('Merge notes');
+  a.field('original').checked = true;
+  a.set('title', 'Prepare for trip');
+  await a.click('Merge into one');
+  assert.equal(a.state().items.filter((i) => i.list === 'reference').length, 3);
+  assert.equal(a.state().items[0].origins.length, 2);
 });

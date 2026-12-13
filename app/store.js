@@ -32,7 +32,10 @@
         throw Error('Could not read this source. Check your connection and reconnect if access expired.');
       if (r.status === 502)
         throw Error('No usable model response. Check the provider, key and model. Your list is unchanged.');
-      if (r.status === 409) throw Error('The list changed in another session. Refresh before trying again.');
+      if (r.status === 409)
+        throw Object.assign(Error('The list changed in another session. Refresh before trying again.'), {
+          stale: path === 'list',
+        });
       if (r.status === 401 || (r.status === 403 && path === 'list')) {
         denied();
         throw Error('Your access changed. Please sign in again.');
@@ -65,9 +68,21 @@
             version = result.version;
             return data;
           },
-          async save(next) {
+          async resolve(base, draft) {
+            const remote = await request('list', 'GET', null, tenant);
+            if (!remote.data)
+              throw Error('The list changed in another session. Copy your draft before refreshing.');
+            const { merged, changes } = Loops.reconcile(base, draft, Loops.validate(remote.data));
+            return { merged, changes, version: remote.version };
+          },
+          async save(next, expected = version) {
             if (version === null) throw Error('Load this list first.');
-            const result = await request('list', 'PUT', { data: Loops.validate(next), version }, tenant);
+            const result = await request(
+              'list',
+              'PUT',
+              { data: Loops.validate(next), version: expected },
+              tenant,
+            );
             version = result.version;
           },
         };

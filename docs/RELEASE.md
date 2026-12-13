@@ -29,10 +29,10 @@ The environment IDs are `todo-test-3e90b` and `todo-c739d`. The planned compute 
 2. Enable Cloud Run, Artifact Registry, Identity Platform / Firebase Auth and the default Firestore Native database. Create a Docker repository named `loops` in `australia-southeast1`. Exempt the `privateLists.payload` field from indexing. Use a dedicated runtime identity with the required database read/write rights. It obtains access tokens through the Cloud Run metadata service. Keep service account key files out of this repository.
 3. Configure GitHub OIDC for a separate deploy identity in each environment. Restrict federation to the repository, intended ref and protected environment. Grant only the needed permissions for Artifact Registry push, Cloud Run deployment, service identity use, Hosting and Firestore rules. Allow public invocation of the HTTP service only with application authorisation checks in place. Health is public. The list route requires a Firebase ID token.
 4. Create GitHub environments `test` and `production`. In each set variables `FIREBASE_PROJECT`, `FIREBASE_WEB_APP_ID`, `RUNTIME_SERVICE_ACCOUNT`, `WORKLOAD_IDENTITY_PROVIDER` and `DEPLOY_SERVICE_ACCOUNT`. The deploy job resolves the public web configuration from this app ID using short-lived credentials. Ensure the public web key permits the Identity Toolkit lookup. Require production review and restrict production tags. Protect main and the release tag pattern.
-5. Set repository variable `DEPLOY_TEST=true` when the test project is ready. Run the main workflow. Check the published configuration, health endpoint and unauthenticated denial using `node tools/smoke.mjs todo-test-3e90b`. Sign in with two synthetic accounts, create independent lists, refresh the first session and provoke a conflicting update. Confirm the stale write is rejected. Verify sign-out, email reset and account switching manually. Retain redacted evidence.
+5. Set repository variable `DEPLOY_TEST=true` when the test project is ready. Run the main workflow. Check the published configuration, deployed assets, health endpoint, MCP discovery and unauthenticated denial against a matching local build using `node tools/smoke.mjs todo-test-3e90b`. Sign in with two synthetic accounts, create independent lists, refresh the first session and provoke a conflicting update. Confirm the stale write is rejected. Verify sign-out, email reset and account switching manually. Retain redacted evidence.
 6. Set `DEPLOY_PRODUCTION=true` only after test sign-off. A protected `v*` tag builds a candidate once, tests and deploys it to test, then promotes those same web assets and container archive after the production gate. The workflows never deploy from pull requests.
 
-The pilot's `GET /api/v1/list` and `PUT /api/v1/list` require an explicit `X-Loops-Tenant` header with `personal` or an active organisation ID. The API uses one private document per person and membership, a 700 KiB list limit and Firestore update-time preconditions. A new document requires an empty version. A 409 indicates a competing save. Keep the draft, copy unsaved text, refresh and reconcile before retrying. Local development and production lists are independent. Explicit backup and restore replaces the selected list. This is an early private pilot. Test data retention, account deletion, credential revocation, rate limits and incident response before any public launch.
+The pilot's `GET /api/v1/list` and `PUT /api/v1/list` require an explicit `X-Loops-Tenant` header with `personal` or an active organisation ID. The API uses one private document per person and membership, a 700 KiB list limit and Firestore update-time preconditions. A new document requires an empty version. A 409 indicates a competing save. The application checks the latest version, then offers to merge independent edits with confirmation. A second conflicting save fails. If the same record changed, copy any unsaved text before refreshing. A restore never merges automatically. Local development and production lists are independent. Explicit backup and restore replaces the selected list. This is an early private pilot. Test data retention, account deletion, credential revocation, rate limits and incident response before any public launch.
 
 [Firebase Hosting configuration](https://firebase.google.com/docs/hosting/full-config) · [Firebase reserved URLs](https://firebase.google.com/docs/hosting/reserved-urls) · [Cloud Run with Hosting](https://firebase.google.com/docs/hosting/cloud-run) · [Google authentication from GitHub Actions](https://github.com/google-github-actions/auth)
 
@@ -108,6 +108,28 @@ If a smoke check fails, pause promotions. From Firebase Hosting release history 
 
 ## MCP pilot
 
+### Desktop pairing
+
+Start the local pilot. Register Node as a stdio server in a desktop MCP host that supports tool list updates. Use an absolute path to the bridge. A sample entry for a host with an `mcpServers` section follows.
+
+```json
+{
+  "mcpServers": {
+    "loops": {
+      "command": "node",
+      "args": ["C:/path/to/todo/tools/bridge.mjs"]
+    }
+  }
+}
+```
+
+1. Call `connect`. Open the link on this computer within three minutes. The bridge accepts a single response at `127.0.0.1:4174/finish`. It checks state and uses a private PKCE verifier held in memory.
+2. Sign in, select the list and space, check the rights and approve. Refresh the tool list. Read-only access gives six tools. Add `--write` to the process arguments before connecting to request three additional tools.
+3. Choose **Settings → Connected assistants → Revoke access** or close the stdio connection. The bridge attempts revocation on normal shutdown. An abrupt shutdown can leave a grant active until expiry. Refresh and pair again after expiry. The bridge never requires a password or Firebase token in its configuration.
+4. When the respective hosted environment is available, append `--test` or `--production` for that deployment. Omit both for loopback. Avoid sharing authorisation URLs or logs containing them.
+
+### Legacy stdio with external credentials
+
 Run `node tools/mcp.mjs` as a local stdio server from an MCP host. Supply `LOOPS_PROJECT`, a short-lived Firebase ID token through `LOOPS_ID_TOKEN`, and one exact space UUID or `unfiled` through `LOOPS_SPACE_ID`. Set `LOOPS_TENANT_ID` to the organisation ID from Settings to select an organisation. It defaults to `personal`. For development use a test account and a trusted credential provider. Never store tokens in committed client settings. Restart with a fresh token after expiry. The server sends requests to the selected deployed Firebase site and requires a working cloud account.
 
 The [stdio protocol](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) exposes `list_items`, `get_item`, `next_action`, `search_items`, `agenda` and `list_projects`. Set `LOOPS_WRITE=true` to add `capture`, `clarify` and `change_progress`.
@@ -118,6 +140,7 @@ The hosted Go service implements a stateless [Streamable HTTP](https://modelcont
 
 | Client ID | Registered return address |
 | --- | --- |
+| `loops-desktop` | `http://127.0.0.1:4174/finish` |
 | `loops-claude` | `https://claude.ai/api/mcp/auth_callback` |
 | `https://vscode.dev/oauth/client-metadata.json` | `http://127.0.0.1:33418/` |
 

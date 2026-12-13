@@ -283,3 +283,36 @@ func TestCategoryProjectionIsAtomic(t *testing.T) {
 	}
 	p.call("owner", "team", q, 409)
 }
+func TestOrganisationLifecycle(t *testing.T) {
+	p := newPilot(t)
+	action := func(who, op string, fields obj, status int) obj {
+		fields["action"] = op
+		fields["tenant"] = p.tenant
+		return p.call(who, "tenants", fields, status)
+	}
+	action("owner", "leave", obj{}, 403)
+	action("stranger", "leave", obj{}, 403)
+	action("bob", "rename", obj{"name": "Other"}, 403)
+	action("owner", "rename", obj{"name": "Other"}, 200)
+	invitation := action("owner", "invite", obj{"email": "eve@example.test"}, 200)["code"]
+	pending := action("owner", "members", obj{}, 200)["invitations"].([]any)
+	handle := pending[0].(map[string]any)["id"]
+	if handle == invitation {
+		t.Fatal("exposed invitation code")
+	}
+	action("bob", "cancelInvite", obj{"code": handle}, 403)
+	action("owner", "cancelInvite", obj{"code": handle}, 200)
+	action("eve", "join", obj{"code": invitation}, 403)
+	action("bob", "offerOwner", obj{"member": "bob"}, 403)
+	action("owner", "offerOwner", obj{"member": "bob"}, 200)
+	action("bob", "declineOwner", obj{}, 200)
+	action("bob", "acceptOwner", obj{}, 403)
+	action("owner", "offerOwner", obj{"member": "bob"}, 200)
+	action("stranger", "acceptOwner", obj{}, 403)
+	action("bob", "acceptOwner", obj{}, 200)
+	action("owner", "members", obj{}, 403)
+	action("bob", "members", obj{}, 200)
+	action("owner", "leave", obj{}, 200)
+	p.call("owner", "list", nil, 403)
+	p.call("owner", "team", nil, 403)
+}

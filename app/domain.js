@@ -95,6 +95,22 @@
     for (const item of data.items) {
       clean(item.title);
       clean(item.input);
+      check(
+        !item.draft ||
+          (typeof item.draft === 'object' &&
+            !Array.isArray(item.draft) &&
+            Object.entries(item.draft).every(
+              ([k, v]) => draftFields.includes(k) && typeof v === 'string' && v.length <= 300,
+            )),
+        invalid,
+      );
+      check(
+        !item.origins ||
+          (Array.isArray(item.origins) &&
+            item.origins.length <= 12 &&
+            item.origins.every((v) => typeof v === 'string' && ids.has(v))),
+        invalid,
+      );
       check(!item.repeat || repeats.includes(item.repeat), invalid);
       check(!item.anchor || (Number.isInteger(item.anchor) && item.anchor > 0 && item.anchor <= 31), invalid);
       check(!item.category || (typeof item.category === 'string' && item.category.length <= 60), invalid);
@@ -244,6 +260,7 @@
       'Choose where this belongs.',
     );
     const prev = item.list;
+    const before = [item.date, item.time].filter(Boolean).join(' ');
     const title = clean(values.title);
     const space = values.space || '';
     const projectId = values.outcome?.trim() ? project(data, values.outcome, space) : '';
@@ -278,6 +295,10 @@
       delete item.repeat;
       delete item.anchor;
     }
+    delete item.draft;
+    const after = [item.date, item.time].filter(Boolean).join(' ');
+    if (before && before !== after)
+      record(item, 'Rescheduled from ' + before + ' to ' + (after || 'undated'), now);
     if (item.list === 'done') item.completed = now.toISOString();
     record(item, item.list === 'done' ? 'Completed' : prev === 'inbox' ? 'Clarified' : 'Edited', now);
     validate(data);
@@ -453,7 +474,168 @@
       arguments: { operation_id: item.id, id: item.id, version: 0, data: entry },
     };
   }
+  // Merge only independent edits. Whole records are the smallest unit because
+  // a task's destination, progress, dates and history must change together.
+  function reconcile(base, draft, latest) {
+    const merged = structuredClone(latest);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const changes = [];
+    const fail = () => {
+      throw Error('Both sessions edited related work. Copy your draft before refreshing. No changes saved.');
+    };
+    for (const name of ['settings', 'review', 'sweep', 'horizons']) {
+      if (same(base[name], draft[name])) continue;
+      if (!same(base[name], latest[name])) fail();
+      merged[name] = structuredClone(draft[name]);
+      changes.push(name);
+    }
+    const edited = [];
+    for (const field of ['spaces', 'items', 'projects']) {
+      const previous = new Map(base[field].map((i) => [i.id, i]));
+      const fresh = new Map(latest[field].map((i) => [i.id, i]));
+      const next = new Map(draft[field].map((i) => [i.id, i]));
+      if (base[field].some((i) => !next.has(i.id) || !fresh.has(i.id))) fail();
+      const additions = [],
+        replacements = new Map();
+      for (const row of draft[field]) {
+        const old = previous.get(row.id);
+        if (same(row, old)) continue;
+        if (!same(old, fresh.get(row.id))) fail();
+        if (field === 'items') {
+          if (row.external && latest.items.some((i) => i.id !== row.id && i.external === row.external))
+            fail();
+          if (
+            row.project &&
+            !same(
+              base.projects.find((x) => x.id === row.project),
+              latest.projects.find((x) => x.id === row.project),
+            )
+          )
+            fail();
+          if (
+            row.space &&
+            !same(
+              base.spaces.find((x) => x.id === row.space),
+              latest.spaces.find((x) => x.id === row.space),
+            )
+          )
+            fail();
+          edited.push(row);
+        }
+        changes.push(row.name || row.title);
+        if (old) replacements.set(row.id, row);
+        else additions.push(row);
+      }
+      merged[field] = [...additions, ...merged[field].map((i) => replacements.get(i.id) || i)];
+    }
+    for (const list of [merged.spaces, merged.projects.filter((p) => !p.closed)]) {
+      const keys = new Set(list.map((s) => JSON.stringify([s.space, s.name.toLowerCase()])));
+      if (keys.size !== list.length) fail();
+    }
+    if (edited.some((i) => overlaps(merged, i).length)) fail();
+    merged.revision = latest.revision + 1;
+    return { merged: validate(merged), changes };
+  }
+  const draftFields = [
+    'list',
+    'title',
+    'space',
+    'spaceName',
+    'color',
+    'outcome',
+    'category',
+    'repeat',
+    'who',
+    'date',
+    'time',
+    'minutes',
+    'context',
+    'energy',
+    'priority',
+  ];
+  function suspend(data, id, values, now = new Date()) {
+    const item = data.items.find((i) => i.id === id && i.list === 'inbox');
+    check(item, 'Only an Inbox decision can be saved for later.');
+    item.draft = Object.fromEntries(
+      draftFields.filter((k) => typeof values[k] === 'string').map((k) => [k, values[k]]),
+    );
+    record(item, 'Saved clarification draft', now);
+  }
+  function sameFiling(a, b) {
+    return a.space === b.space && JSON.stringify(a.also || []) === JSON.stringify(b.also || []);
+  }
+  function regroup(data, ids, titles, now = new Date()) {
+    check(
+      new Set(ids).size === ids.length && ids.length > 0 && ids.length <= 12,
+      'Choose distinct Inbox notes.',
+    );
+    check(
+      ids.length === 1 ? titles.length >= 2 && titles.length <= 12 : titles.length === 1,
+      'Split into 2 to 12 titles or merge into one.',
+    );
+    const originals = ids.map((id) => data.items.find((i) => i.id === id));
+    check(
+      originals.every((i) => i?.list === 'inbox' && sameFiling(originals[0], i)),
+      'Choose Inbox notes with the same space links.',
+    );
+    const names = titles.map((title) => clean(title));
+    check(new Set(names.map((n) => n.toLowerCase())).size === names.length, 'Use different titles.');
+    const label = ids.length === 1 ? 'Split' : 'Merged';
+    for (const i of originals) {
+      i.list = 'reference';
+      record(i, label + ' · original kept as Reference', now);
+    }
+    for (const title of names.reverse()) {
+      const item = capture(data, title, originals[0].space, now);
+      item.also = [...(originals[0].also || [])];
+      item.origins = [...ids];
+      if (originals.some((i) => i.source || i.external)) item.source = 'From imported notes';
+      record(item, label + ' from Inbox', now);
+    }
+  }
+  function appointments(data, item, pattern, count) {
+    if (!pattern) return [item];
+    check(
+      item.list === 'event' &&
+        repeats.includes(pattern) &&
+        Number.isInteger(count) &&
+        count >= 2 &&
+        count <= 52,
+      'Choose between 2 and 52 appointments.',
+    );
+    const anchor = Number(item.date.slice(-2)),
+      batch = [item];
+    item.series = item.id;
+    while (batch.length < count) {
+      const date = nextOccurrence({ date: batch.at(-1).date, anchor, repeat: pattern });
+      batch.push({ ...structuredClone(item), id: id(), date });
+    }
+    data.items.unshift(...batch.slice(1));
+    return batch;
+  }
+  function correctCompletion(data, id, date, time, reason, now = new Date()) {
+    const item = data.items.find((i) => i.id === id && i.list === 'done');
+    check(
+      item && isDay(date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(time),
+      'Enter a valid finish date and time.',
+    );
+    const corrected = new Date(date + 'T' + time);
+    check(
+      corrected <= now && day(corrected) === date && corrected.toTimeString().slice(0, 5) === time,
+      'Choose a real finish time no later than now.',
+    );
+    const stamp = corrected.toISOString();
+    record(item, 'Finish changed from ' + item.completed + ' to ' + stamp + ' · ' + clean(reason, 160), now);
+    item.completed = stamp;
+  }
   const api = {
+    suspend,
+    draftFields,
+    sameFiling,
+    regroup,
+    appointments,
+    correctCompletion,
+    reconcile,
     tally,
     command,
     blank,

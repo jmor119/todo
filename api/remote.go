@@ -20,9 +20,17 @@ type remoteConfig struct {
 
 func newRemote(project string) *remoteConfig {
 	return &remoteConfig{"https://" + project + ".web.app", map[string]string{
-		"loops-claude": "https://claude.ai/api/mcp/auth_callback",
+		"loops-claude":  "https://claude.ai/api/mcp/auth_callback",
+		"loops-desktop": "http://127.0.0.1:4174/finish",
 		"https://vscode.dev/oauth/client-metadata.json": "http://127.0.0.1:33418/",
 	}}
+}
+
+func localRemote() *remoteConfig {
+	m := newRemote("todo-test-3e90b")
+	m.Origin = "http://127.0.0.1:4173"
+	delete(m.Clients, "loops-claude")
+	return m
 }
 
 type consentRequest struct {

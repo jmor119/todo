@@ -93,7 +93,7 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 		space.People = people
 		b.Spaces[n] = space
 		spaces["space:"+space.ID] = space
-		if slices.Contains(people, me.Key) {
+		if slices.Contains(people, me.Key) || actor.UID == g.Owner {
 			allowed = append(allowed, space)
 		}
 	}

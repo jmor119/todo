@@ -7,15 +7,17 @@ using Microsoft.Web.WebView2.Core;
 internal static class Program
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        bool pilot = args.Length == 1 && args[0] == "--local";
+        if (args.Length > 0 && !pilot) return;
 #if NET8_0_OR_GREATER
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 #endif
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         using var form = new Form {
-            Text = "Closing the Loops", Width = 1250, Height = 850,
+            Text = pilot ? "Closing the Loops · Local test" : "Closing the Loops", Width = 1250, Height = 850,
             MinimumSize = new Size(420, 520), StartPosition = FormStartPosition.CenterScreen
         };
         form.Shown += async (_, _) =>
@@ -23,7 +25,7 @@ internal static class Program
             try
             {
                 var storage = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "FierceSpeed", "ClosingTheLoops", "WebView");
+                    "FierceSpeed", "ClosingTheLoops", pilot ? "LocalPilot" : "WebView");
                 var env = await CoreWebView2Environment.CreateAsync(userDataFolder: storage);
                 if (form.IsDisposed) return;
                 var controller = await env.CreateCoreWebView2ControllerAsync(form.Handle);
@@ -34,9 +36,12 @@ internal static class Program
                 form.Activated += (_, _) => controller.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);
                 form.FormClosed += (_, _) => controller.Close();
                 var core = controller.CoreWebView2;
-                const string origin = "https://loops.local/";
-                core.SetVirtualHostNameToFolderMapping("loops.local", Path.Combine(AppContext.BaseDirectory, "app"),
-                    CoreWebView2HostResourceAccessKind.DenyCors);
+                string origin = pilot ? "http://127.0.0.1:4173/" : "https://loops.local/";
+                if (!pilot)
+                {
+                    core.SetVirtualHostNameToFolderMapping("loops.local", Path.Combine(AppContext.BaseDirectory, "app"),
+                        CoreWebView2HostResourceAccessKind.DenyCors);
+                }
                 core.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(origin, StringComparison.Ordinal);
                 core.NewWindowRequested += (_, e) => e.Handled = true;
                 core.Settings.AreHostObjectsAllowed = false;

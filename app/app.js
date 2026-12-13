@@ -214,6 +214,8 @@
   function meta(i) {
     const fields = [spaceTag(i.space)];
     if (i.source) fields.push(esc(i.source));
+    if (i.draft && i.list === 'inbox') fields.push('Decision in progress');
+    if (i.series) fields.push('Repeating appointment');
     if (i.reviewVisibility) fields.push('Private · review visibility');
     if (i.repeat) fields.push('Repeats ' + esc(i.repeat));
     if (i.category) fields.push(esc(i.category));
@@ -671,7 +673,7 @@
       '</div><div class="stack">' +
       orgPanel() +
       workspace.teamCard() +
-      (hosted
+      (hosted || location.origin === 'http://127.0.0.1:4173'
         ? card(
             'Assistant access',
             '<p>Review short-lived MCP authorisations for this list.</p>' +
@@ -683,6 +685,12 @@
         '<p>Choose a model for this list. Preview each request before sending anything.</p>' +
           act('ws-ai', 'AI settings', 'settings'),
       ) +
+      (store.tenant === 'personal'
+        ? card(
+            'Import a Markdown checklist',
+            '<p>Preview unchecked tasks. Select which to add to your private Inbox. Completed tasks, headings and other notes stay in the original file.</p><label class="upload">Choose checklist<input type="file" name="checklistFile" accept=".md,.markdown,text/markdown"></label>',
+          )
+        : '') +
       card(
         'Backup and restore',
         `<p>Export a plaintext JSON file before clearing app data. Restoring replaces the current list after confirmation.</p><div class="inline bottom-action">${act('export', 'Export backup', 'export')}<label class="upload">Choose backup<input type="file" name="restore" accept=".json,application/json"></label></div>`,
@@ -873,6 +881,18 @@
  ${!['done', 'inbox', 'trash', 'event'].includes(i.list) ? act('edit', 'Edit', 'edit', '', i.id) : ''}</div>
  ${i.input !== i.title ? '<p>Original capture</p><blockquote>' + esc(i.input) + '</blockquote>' : ''}
  ${i.reviewVisibility ? '<p>Only you can see this task. Review whether to share a separate update.</p>' + act('keepPrivate', 'Keep private', 'lock', 'soft', i.id) : ''}
+ ${
+   i.origins?.length
+     ? '<details><summary>Original notes</summary>' +
+       i.origins
+         .map(item)
+         .filter((x) => x && x.list !== 'trash' && D.sameFiling(i, x))
+         .map((x) => '<blockquote>' + esc(x.input) + '</blockquote>')
+         .join('') +
+       '</details>'
+     : ''
+ }
+ ${i.list === 'done' ? act('correct', 'Correct finish time', '', 'link', i.id) : ''}
  ${workspace.options(i)}
  ${i.list === 'done' && space(i.space)?.timesheets === true ? act('tally', 'Prepare Tally draft', 'waiting', 'link', i.id) : ''}
  ${act('memo', 'Private voice note', 'mic', 'link', i.id)}
@@ -933,7 +953,26 @@
    ],
    i.priority || 2,
  )}</div>
- ${inbox ? act('discard', 'Discard', 'trash', 'link danger', i.id) : ''}`;
+ ${
+   event && !i.id
+     ? '<div class="fields">' +
+       pick(
+         'Repeat appointment',
+         'pattern',
+         [
+           ['', 'Once'],
+           ['daily', 'Daily'],
+           ['weekdays', 'Weekdays'],
+           ['weekly', 'Weekly'],
+           ['monthly', 'Monthly'],
+         ],
+         '',
+       ) +
+       field('Total appointments', 'count', 4, 'type="number" min="2" max="52"') +
+       '</div><small>Repeated appointments are saved individually. Edit or remove each occurrence separately.</small>'
+     : ''
+ }
+ ${inbox ? '<div class="inline">' + act('suspend', 'Save for later', '', 'soft', i.id) + act('split', 'Split note', '', 'link', i.id) + (data.items.some((x) => x.id !== i.id && x.list === 'inbox' && D.sameFiling(x, i)) ? act('merge', 'Merge notes', '', 'link', i.id) : '') + act('discard', 'Discard', 'trash', 'link danger', i.id) + '</div>' : ''}`;
     modal(
       mode,
       event
@@ -947,6 +986,12 @@
       inbox ? 'Save decision' : 'Save',
       i.id,
     );
+    if (inbox && i.draft) {
+      const f = $('#editor');
+      for (const key of D.draftFields) {
+        if (f.elements[key] && Object.hasOwn(i.draft, key)) f.elements[key].value = i.draft[key];
+      }
+    }
     fields();
   }
   function fields() {
@@ -995,7 +1040,7 @@
     saving = true;
     try {
       const copy = structuredClone(data);
-      const next = mutator(copy) || copy;
+      let next = mutator(copy) || copy;
       if (store.tenant !== 'personal' && next === copy) {
         const prior = new Set(data.items.map((i) => i.id));
         for (const i of next.items) {
@@ -1008,7 +1053,24 @@
       }
       next.revision = data.revision + 1;
       D.validate(next);
-      await active.save(next);
+      try {
+        await active.save(next);
+      } catch (e) {
+        if (!e.stale || store !== active || next !== copy) throw e;
+        const proposal = await active.resolve(data, next);
+        if (store !== active) return;
+        if (
+          !proposal.changes.length ||
+          !confirm(
+            'The list changed in another session. Keep their changes and apply your independent edits?\n\n' +
+              proposal.changes.slice(0, 6).join('\n') +
+              (proposal.changes.length > 6 ? '\nAnd ' + (proposal.changes.length - 6) + ' more.' : ''),
+          )
+        )
+          throw e;
+        next = proposal.merged;
+        await active.save(next, proposal.version);
+      }
       if (active !== store) return;
       data = next;
       if (sheet.open) close();
@@ -1031,6 +1093,28 @@
       k = f.dataset.id,
       mode = f.dataset.mode;
     if (mode === 'consent') return authorise('allow', v.consentSpace);
+    if (mode === 'split' || mode === 'merge') {
+      const ids = mode === 'split' ? [k] : [k, ...new FormData(f).getAll('original')];
+      const names =
+        mode === 'split'
+          ? v.titles
+              .split(/\r?\n/)
+              .map((x) => x.trim())
+              .filter(Boolean)
+          : [v.title];
+      if (mode === 'merge' && ids.length < 2) throw Error('Choose another note first.');
+      return commit(
+        (d) => {
+          D.regroup(d, ids, names);
+        },
+        'Originals saved in Reference.',
+        'inbox',
+      );
+    }
+    if (mode === 'correct')
+      return commit((d) => {
+        D.correctCompletion(d, k, v.date, v.time, v.reason);
+      }, 'Finish time corrected.');
     if (mode === 'tally') {
       const draft = D.tally(data, item(k), v);
       return modal(
@@ -1086,6 +1170,7 @@
           }
         }, 'Project plan saved.');
       case 'create':
+      case 'rename':
       case 'invite':
       case 'join':
         return manage(mode, v);
@@ -1122,13 +1207,31 @@
             v.space = destinationId(d, v);
             const key = k || D.capture(d, v.title, v.space).id;
             const changed = D.decide(d, key, v);
-            const conflicts = D.overlaps({ ...d, items: [...d.items, ...(combined || [])] }, changed);
+            const appointments = D.appointments(d, changed, v.pattern, Number(v.count));
+            const schedule = { ...d, items: [...d.items, ...(combined || [])] };
+            const conflicts = appointments.flatMap((i) => D.overlaps(schedule, i));
             if (conflicts.length)
               throw Error('Time overlaps with ' + conflicts[0].title + '. Choose another time.');
           },
           'Saved.',
           '',
         );
+      case 'checklistImport': {
+        if (store.tenant !== 'personal') throw Error('Switch to Personal to import a checklist.');
+        const selection = new FormData(f).getAll('selected').map(Number);
+        if (!selection.length) throw Error('Select the items to import first.');
+        return commit(
+          (d) => {
+            const space = destinationId(d, v);
+            for (const index of selection.reverse()) {
+              const title = pendingImport.tasks[index];
+              if (title) D.capture(d, title, space).source = 'Markdown';
+            }
+          },
+          'Selected tasks saved privately. The file is unchanged.',
+          'inbox',
+        );
+      }
       case 'restore':
         return commit(() => pendingImport, 'Backup restored.', 'today');
       case 'goImport': {
@@ -1288,7 +1391,7 @@
     }
   }
   let pendingConsent = null;
-  if (hosted && location.hash.startsWith('#authorize=')) {
+  if ((hosted || location.origin === 'http://127.0.0.1:4173') && location.hash.startsWith('#authorize=')) {
     const encoded = location.hash.slice(11);
     history.replaceState(null, '', location.pathname);
     try {
@@ -1392,11 +1495,15 @@
     const t = tenants.find((t) => t.id === store.tenant);
     const owner =
       t.role === 'owner'
-        ? act('invite', 'Invite member', 'plus') + act('members', 'Manage members', 'teams')
-        : '';
+        ? act('invite', 'Invite member', 'plus') +
+          act('members', 'Manage members', 'teams') +
+          act('rename', 'Rename organisation')
+        : t.role === 'member'
+          ? act('leave', 'Leave organisation', '', 'danger link')
+          : '';
     return card(
       'Organisations',
-      `<p>${esc(t.name)} · ${esc(t.role)}</p><p>Your list in each organisation is visible only to you.</p>${t.id === 'personal' ? '' : '<small>Organisation ID · ' + esc(t.id) + '</small>'}<div class="inline bottom-action">${owner}${act('create', 'Create organisation', 'teams')}${act('join', 'Join with code')}</div>`,
+      `<p>${esc(t.name)} · ${esc(t.role)}</p>${t.offer ? '<p>You have been offered ownership. This includes managing memberships, shared spaces and AI settings. Existing invitation codes will expire if you accept.</p><div class="inline">' + act('acceptOwner', 'Accept ownership') + act('declineOwner', 'Decline offer') + '</div>' : ''}<p>Your list in each organisation is visible only to you.</p>${t.id === 'personal' ? '' : '<small>Organisation ID · ' + esc(t.id) + '</small>'}<div class="inline bottom-action">${owner}${act('create', 'Create organisation', 'teams')}${act('join', 'Join with code')}</div>`,
     );
   }
   async function manage(action, values = {}) {
@@ -1426,10 +1533,34 @@
                 '<div class="between stat"><span>' +
                 esc(m.email) +
                 '</span>' +
-                (m.role === 'owner' ? 'Owner' : act('remove', 'Remove', '', '', m.id)) +
+                (m.role === 'owner'
+                  ? 'Owner'
+                  : '<div class="inline">' +
+                    (result.successor === m.id
+                      ? act('cancelOwner', 'Withdraw offer')
+                      : result.successor
+                        ? ''
+                        : act('offerOwner', 'Offer ownership', '', '', m.id)) +
+                    act('remove', 'Remove', '', '', m.id) +
+                    '</div>') +
                 '</div>',
             )
-            .join(''),
+            .join('') +
+            (result.invitations?.length
+              ? '<h3>Pending invitations</h3>' +
+                result.invitations
+                  .map(
+                    (invite) =>
+                      '<div class="between stat"><span>' +
+                      esc(invite.email) +
+                      '<small>Until ' +
+                      esc(stamp(invite.until * 1000)) +
+                      '</small></span>' +
+                      act('cancelInvite', 'Withdraw invitation', '', '', invite.id) +
+                      '</div>',
+                  )
+                  .join('')
+              : ''),
           '',
         );
       await openTenant(result.id, 'settings');
@@ -1596,10 +1727,105 @@
         );
       case 'members':
         return manage('members');
+      case 'rename':
+        return modal(
+          'rename',
+          'Rename organisation',
+          field(
+            'Organisation name',
+            'name',
+            tenants.find((t) => t.id === store.tenant).name,
+            'required maxlength="100" autofocus',
+          ),
+          'Save name',
+        );
+      case 'cancelInvite':
+        if (confirm('Invalidate this invitation code?')) return manage(action, { code: k });
+        return;
+      case 'offerOwner':
+        if (
+          confirm(
+            'Offer ownership to ' +
+              b.closest('.stat').querySelector('span').textContent +
+              '? Once accepted you become a member and lose administrator permissions.',
+          )
+        )
+          return manage(action, { member: k });
+        return;
+      case 'cancelOwner':
+      case 'declineOwner':
+        return manage(action);
+      case 'acceptOwner':
+        if (confirm('Take over management of this organisation and invalidate pending invitations?'))
+          return manage(action);
+        return;
+      case 'leave':
+        if (
+          confirm(
+            'Leave this organisation? Export your private list first. You will lose access to this list and its connections, even if you rejoin.',
+          )
+        )
+          return manage(action);
+        return;
       case 'remove':
         if (confirm('Remove this member and revoke access to this organisation?'))
           return manage('remove', { member: k });
         return;
+      case 'suspend': {
+        const form = $('#editor');
+        const values = Object.fromEntries(
+          D.draftFields.filter((key) => form.elements[key]).map((key) => [key, form.elements[key].value]),
+        );
+        return commit((d) => {
+          D.suspend(d, k, values);
+        }, 'Draft saved. Clarify to continue.');
+      }
+      case 'split':
+        return modal(
+          'split',
+          'Split note',
+          '<blockquote>' +
+            esc(i.input) +
+            '</blockquote><label>One new Inbox title per line<textarea name="titles" required autofocus rows="5" maxlength="3612"></textarea></label><small>Use 2 to 12 titles. Keep the original in Reference.</small>',
+          'Split into notes',
+          k,
+        );
+      case 'merge': {
+        const choices = data.items.filter((x) => x.id !== k && x.list === 'inbox' && D.sameFiling(i, x));
+        return modal(
+          'merge',
+          'Merge notes',
+          '<blockquote>' +
+            esc(i.input) +
+            '</blockquote><p>Choose up to 11 others from the same space. Originals stay in Reference.</p>' +
+            choices
+              .map(
+                (x) =>
+                  '<label class="check"><input type="checkbox" name="original" value="' +
+                  esc(x.id) +
+                  '">' +
+                  esc(x.title) +
+                  '</label>',
+              )
+              .join('') +
+            field('Combined title', 'title', '', 'required maxlength="300"'),
+          'Merge into one',
+          k,
+        );
+      }
+      case 'correct': {
+        const done = new Date(i.completed);
+        return modal(
+          'correct',
+          'Correct finish time',
+          '<p>The previous timestamp and your reason will stay in History. Repeating actions and Tally entries stay unchanged.</p>' +
+            field('Date', 'date', D.day(done), 'type="date" required') +
+            field('Time', 'time', done.toTimeString().slice(0, 5), 'type="time" required') +
+            field('Reason', 'reason', '', 'required maxlength="160"'),
+          'Correct time',
+          k,
+        );
+      }
       case 'edit':
         return edit(i);
       case 'detail':
@@ -1769,6 +1995,30 @@
     const active = store;
     const text = await file.text();
     if (store !== active) return;
+    if (input.name === 'checklistFile' && active.tenant === 'personal') {
+      const preview = Imports.markdown(text, data);
+      if (!preview.tasks.length) return flash('No new unchecked tasks of 300 characters or less.');
+      pendingImport = preview;
+      return modal(
+        'checklistImport',
+        'Review checklist',
+        '<p>Select tasks for your private Inbox. Skipped ' +
+          preview.skipped +
+          ' duplicates or long titles. Each title must fit in 300 characters.</p>' +
+          destination(scope) +
+          preview.tasks
+            .map(
+              (title, n) =>
+                '<label class="check"><input type="checkbox" name="selected" value="' +
+                n +
+                '">' +
+                esc(title) +
+                '</label>',
+            )
+            .join(''),
+        'Import selected',
+      );
+    }
     if (input.name === 'emailFile') {
       const subject = text
         .split(/\r?\n\r?\n/)[0]
