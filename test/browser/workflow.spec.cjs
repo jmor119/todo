@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-14T09:00:00Z'));
   let list = null;
   const email = 'test@example.test';
   await page.route('https://identitytoolkit.googleapis.com/**', (route) =>
@@ -59,9 +60,10 @@ test('capture to completion across a reload', async ({ page }) => {
   await click('Start');
   await click('Pause');
   await click('Resume');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.locator('main .task .controls').getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(page.getByText('1 today')).toBeVisible();
-  await page.locator('main').getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.locator('main .stat').getByText('1 today', { exact: true })).toBeVisible();
+  await page.locator('main [data-action="page"][data-id="done"]').click();
   await expect(page.getByText(/Finished/)).toBeVisible();
   await click('Reopen');
   await expect(page.getByText('No items in this list.')).toBeVisible();
