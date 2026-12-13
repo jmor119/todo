@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Closing the Loops · Screen walkthrough</title>
+<title>Takkie · Screen walkthrough</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#173b36;--muted:#536e68;--green:#105649;--line:#dce6e1;--soft:#eef5f1;--coral:#ff967a}
@@ -181,7 +181,7 @@ button{min-height:44px}
 </head>
 <body>
 <div class="toolbar bar">
-<div><b>Closing the Loops</b> · Screen walkthrough<small>Sample data only. Changes stay in this tab until you refresh.</small></div>
+<div><b>Takkie</b> · Screen walkthrough<small>Sample data only. Changes stay in this tab until you refresh.</small></div>
 <div class="row"><button class="toggle" id="windows" aria-pressed="true" onclick="setPlatform('windows')">Windows</button><button class="toggle" id="android" aria-pressed="false" onclick="setPlatform('android')">Android</button><button class="toggle" id="web" aria-pressed="false" onclick="setPlatform('web')">Web</button><button onclick="location.reload()">Reset demo ↺</button></div>
 </div>
 <div class="frame" id="frame"><div class="layout" id="app"></div></div>
@@ -240,7 +240,7 @@ function render(){
  const app=document.getElementById('app')
  app.classList.toggle('signed-out',signedOut)
  if(signedOut){app.innerHTML=loginScreen();return}
- const left='<nav><div class="brand">'+icon('logo')+'Closing the Loops</div>'+['today','inbox','calendar','lists','review','done'].map(navButton).join('')+
+ const left='<nav><div class="brand">'+icon('logo')+'Takkie</div>'+['today','inbox','calendar','lists','review','done'].map(navButton).join('')+
  '<div class="caption">Spaces</div>'+spaces.map((s,i)=>btn(dot(i)+esc(s.name),'changeScope('+i+')',scope===i?'active':'')).join('')+link('spaces','Manage spaces')+accountNavigation()+'<div class="foot">FierceSpeed · Sample</div></nav>'
  const head='<header class="bar"><select aria-label="View work in" onchange="changeScope(this.value)"><option value="-1">All my work</option>'+spaceOptions(scope)+'</select>'+'<div class="row">'+btn('Capture','beginCapture()','primary','plus')+`<button class="account-btn" aria-label="Personal settings" title="Personal settings" onclick="go('settings')"><span class="avatar">${accountInitials()}</span><span class="account-text">Settings</span>${icon('settings')}</button></div></header>`
  const bottom='<div class="bottom">'+['today','inbox','calendar','lists'].map(k=>link(k,labels[k],k===page?'active':'')).join('')+'</div>'
@@ -761,7 +761,7 @@ function resetWalkthrough(){
  return title('S02 · Account recovery','Reset password','Simulation only. No email, link or password leaves this tab.')+
   '<div class="narrow">'+card(`<span class="chip">Step ${resetStage+1} of 3</span>
    <h2 class="actionrow">${stage[0]}</h2><p>${stage[1]}</p>
-   <div class="panel"><b>${account.email}</b>${resetStage===1?'<p>Reset your Closing the Loops password</p><small>If you did not request this, you can ignore the email.</small>':''}</div>
+   <div class="panel"><b>${account.email}</b>${resetStage===1?'<p>Reset your Takkie password</p><small>If you did not request this, you can ignore the email.</small>':''}</div>
    <div class="wrap">${btn(stage[2],'openReset('+(resetStage+1)+')','primary')}${btn('Cancel',"go('settings')")}</div>`)+'</div>'
 }
 function devicePreview(){
@@ -1187,7 +1187,7 @@ function loginScreen(){
    <span class="grow"><b>${esc(personName(id))}</b><small>${profiles[id].account.email}</small></span>
    <span aria-hidden="true">→</span></button>`
  return `<main class="web-login"><section class="welcome">
-   <div class="brand">${icon('logo')}Closing the Loops</div>
+   <div class="brand">${icon('logo')}Takkie</div>
    <div><div class="caption">Web · Interactive preview</div>
    <h1 tabindex="-1">Pick up where you left off.</h1>
    <p>See today’s calendar, capture a thought or send a request to a teammate.</p></div>

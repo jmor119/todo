@@ -155,7 +155,7 @@ public final class MainActivity extends Activity {
                 if(!HOME.equals(browser.getUrl()) || backup!=null)return;
                 backup=text;
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                    .setType("application/json").putExtra(Intent.EXTRA_TITLE,"closing-the-loops.json"),2);
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE,"takkie.json"),2);
             });
         }
     }

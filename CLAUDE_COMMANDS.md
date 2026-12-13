@@ -1,6 +1,6 @@
-# Closing the Loops · working with Claude
+# Takkie · working with Claude
 
-These are starter prompts. Until a Closing the Loops connection is available, Claude can organise information you provide and draft proposed changes. Once connected, ask Claude to show the active account, allowed spaces and available tools. A saved change should return the affected item, audience and result.
+These are starter prompts. Until a Takkie connection is available, Claude can organise information you provide and draft proposed changes. Once connected, ask Claude to show the active account, allowed spaces and available tools. A saved change should return the affected item, audience and result.
 
 ## Account and access
 

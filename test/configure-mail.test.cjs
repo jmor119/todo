@@ -15,6 +15,9 @@ test('mail setup is limited to the two app projects and never accepts an emulato
   assert.equal(count, 0);
   const branded = await applyMail('todo-test-3e90b', '--brand', '', api);
   assert.equal(branded.branded, true);
+  assert.equal(mail.verifyEmailTemplate.senderDisplayName, 'Takkie Test');
+  await applyMail('todo-c739d', '--brand', '', api);
+  assert.equal(mail.resetPasswordTemplate.senderDisplayName, 'Takkie');
   assert.equal(mail.method, 'DEFAULT');
   const result = await applyMail('todo-test-3e90b', '--smtp', key, api);
   assert.equal(result.relay, 'Resend');

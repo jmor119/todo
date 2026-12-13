@@ -65,7 +65,7 @@ export async function applyMail(project, mode, secret, api) {
   if (!approved.includes(project) || !['--brand', '--smtp', '--status'].includes(mode)) throw Error();
   if (mode === '--smtp' && !/^re_[a-zA-Z0-9_-]{16,}$/.test(secret)) throw Error();
   const call = api || (await adminClient(project));
-  const title = project === approved[0] ? 'Closing the Loops Test' : 'Closing the Loops';
+  const title = project === approved[0] ? 'Takkie Test' : 'Takkie';
   const before = await call();
   const verify = (mail) =>
     mail.method === 'CUSTOM_SMTP' &&

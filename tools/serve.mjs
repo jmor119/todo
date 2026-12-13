@@ -25,4 +25,4 @@ createServer(async (req, res) => {
     res.writeHead(404);
     res.end();
   }
-}).listen(port, '127.0.0.1', () => console.log('Closing the Loops at http://127.0.0.1:' + port));
+}).listen(port, '127.0.0.1', () => console.log('Takkie at http://127.0.0.1:' + port));

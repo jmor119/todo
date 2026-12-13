@@ -12,7 +12,7 @@
   const base = native ? 'https://' + project + '.web.app' : '';
   async function config() {
     if (!local && location.protocol !== 'https:')
-      throw Error('Open Closing the Loops from its secure app address.');
+      throw Error('Open Takkie from its secure app address.');
     const response = await fetch(base + '/api/v1/client', {
       cache: 'no-store',
       redirect: 'error',

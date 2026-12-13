@@ -16,7 +16,7 @@ In the working app open **Connections → Choose Go tasks**. Select the exported
 
 ## Planned connected account flow
 
-1. In Closing the Loops open **Connections → Connect Go**. Explain the intended access and keep sign-in to Closing the Loops separate. Consent to read tasks from Go gives nobody access to the resulting private Inbox.
+1. In Takkie open **Connections → Connect Go**. Explain the intended access and keep sign-in to Takkie separate. Consent to read tasks from Go gives nobody access to the resulting private Inbox.
 2. In Go, sign in and choose authorised workspaces with read-only access. A person can connect another Go account later. A blocked workspace stays unavailable.
 3. Return to **Go workspaces**. Select the workspaces to include and map each to zero, one or several spaces. Show account, workspace, mode and last successful sync. Let the owner pause or disconnect one account independently. An already connected account opens its settings.
 4. Use **Review items** to bring an assigned task into the private Inbox. Keep the link and original status private. A smaller local next action can be completed without closing its Go task. Send nothing back to Go in this release.
@@ -24,7 +24,7 @@ In the working app open **Connections → Choose Go tasks**. Select the exported
 ## Registration and consent for the production connector
 
 - A Go workspace administrator uses **Admin → Developer apps**. Register separate test and production server applications with exact HTTPS callbacks, website, privacy policy and contact details. Start with a workspace-only pilot. For access beyond that workspace, arrange the appropriate multi-workspace audience and verification or separate registrations. Store the server secret in the backend secret store.
-- Request only `projects:read` for Tasks board access. Use `openid` if using the ID token for subject binding. Avoid broad platform and write scopes. Confirm the actual granted workspaces, modes, scopes and current role. Keep consent distinct from team membership in Closing the Loops.
+- Request only `projects:read` for Tasks board access. Use `openid` if using the ID token for subject binding. Avoid broad platform and write scopes. Confirm the actual granted workspaces, modes, scopes and current role. Keep consent distinct from team membership in Takkie.
 - Start `GET /oauth/authorize` with code response type, client ID, exact redirect, requested scope, single-use state, S256 PKCE challenge and a nonce for OIDC. Bind these to the current user and pending connection. Check state on return and exchange the one-use code and verifier at `POST /oauth/token` from the backend. Validate issuer, audience, signature, expiry and nonce for an ID token. Use the stable subject, never the displayed email, to identify a returning account.
 - Keep tokens encrypted per grant. Honour the returned lifetime. Serialise refresh per grant and atomically replace rotating credentials. Check the actual expiry and reauthorisation limits in test. On an invalid grant require reconnection. On disconnect use `POST /oauth/revoke` and stop further work for that grant. Detaching a single space only removes that mapping.
 
@@ -55,7 +55,7 @@ Follow `result.nextCursor` as the next request’s `cursor` until exhausted. Use
 
 ## Field mapping and sync
 
-| Go row | Closing the Loops treatment |
+| Go row | Takkie treatment |
 | --- | --- |
 | `workspaceId`, `id` | Stable source key includes owner, verified issuer, subject, workspace, resource kind and remote ID. Keep mappings to spaces outside the key |
 | `title`, `body` | Private source preview. Minimise storage. Never copy body, comments or attachments into shared output automatically |

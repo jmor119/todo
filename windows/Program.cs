@@ -17,7 +17,7 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         using var form = new Form {
-            Text = pilot ? "Closing the Loops · Local test" : "Closing the Loops", Width = 1250, Height = 850,
+            Text = pilot ? "Takkie · Local test" : "Takkie", Width = 1250, Height = 850,
             MinimumSize = new Size(420, 520), StartPosition = FormStartPosition.CenterScreen
         };
         form.Shown += async (_, _) =>
@@ -68,7 +68,7 @@ internal static class Program
             catch (Exception)
             {
                 MessageBox.Show("Unable to open the app. Check that Microsoft Edge WebView2 Runtime is installed.",
-                    "Closing the Loops", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    "Takkie", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 form.Close();
             }
         };

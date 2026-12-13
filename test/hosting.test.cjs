@@ -29,3 +29,16 @@ test('one pinned Cloud Run rewrite covers only API, MCP and OAuth paths', () => 
   ])
     assert(!routes.test(url), url);
 });
+test('Takkie has one display name and retains the existing installed app identity', () => {
+  const read = (file) => require('node:fs').readFileSync(file, 'utf8');
+  const manifest = JSON.parse(read('app/manifest.webmanifest'));
+  assert.equal(manifest.name, 'Takkie');
+  assert.equal(manifest.short_name, manifest.name);
+  assert.equal(manifest.start_url, './');
+  for (const page of ['index', 'return', 'about', 'privacy', 'terms', 'delete-account']) {
+    assert.match(read('app/' + page + '.html'), /<title>[^<]*Takkie[^<]*<\/title>/);
+  }
+  assert.match(read('android/app/src/main/AndroidManifest.xml'), /android:label="Takkie"/);
+  assert.match(read('android/app/build.gradle'), /applicationId 'com\.fiercespeed\.closingtheloops'/);
+  assert.match(read('windows/Loops.csproj'), /<Product>Takkie<\/Product>/);
+});

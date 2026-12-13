@@ -1,6 +1,6 @@
-# Closing the Loops · product and delivery plan
+# Takkie · product and delivery plan
 
-Planning baseline, 13 December 2026. The product name, estimates, provider order and release paths are proposals. This plan assumes one developer working from New Zealand.
+Planning baseline, 13 December 2026. The estimates, provider order and release paths are proposals. This plan assumes one developer working from New Zealand.
 
 **Implementation update** — the [delivery checklist](../TODO.md) records the private pilot and open work. The working app shares a web interface between browsers, Windows WebView2 and Android WebView. The private pilot requires verified email sign-in. It supports personal lists and multiple organisation memberships with private data per member. The milestone estimates below describe the original scope and need review against actual delivery. [Release guide](RELEASE.md)
 
@@ -10,11 +10,11 @@ Planning baseline, 13 December 2026. The product name, estimates, provider order
 
 [Screen inventory](SCREENS.md) · [Interactive walkthrough](screens.html) · [Book-to-app workflow](WORKFLOWS.md) · [Space configuration](SPACES.md)
 
-### Working name
+### Product name
 
-Use **Closing the Loops** by FierceSpeed on the website, sign-in and proposed store listing. **Loops** fits a launcher label. The plural recognises all the unfinished commitments competing for attention across life and work (PDF pp. 40, 261, 356). Completing a task is one way to close a loop. A reliable handoff or a deliberate decision to let something go can resolve one too.
+Use **Takkie** across the website, apps, account emails, assistant tools and store listing. The goal is to give people room to think. A next action, a reliable handoff or a decision to let something go can resolve an open commitment (PDF pp. 40, 261, 356). **Done** is the label for completing an action.
 
-**Close the Loop** is a punchier command for a single item. **Open Loops** describes the inventory but leaves the emphasis on unfinished work. Closing the Loops best conveys the benefit. Use **Done** for the action button so the meaning stays clear. Keep the repository, Firebase identifiers and proposed /todo path independent of branding. Check name availability before publication.
+The existing Firebase projects, application ID and storage paths stay in place across the rename. Set up the custom domain separately.
 
 ## 1. How a day should work
 

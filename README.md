@@ -1,10 +1,10 @@
-# Closing the Loops
+# Takkie
 
 [![Build, test and release](https://github.com/jmor119/todo/actions/workflows/ci.yml/badge.svg)](https://github.com/jmor119/todo/actions/workflows/ci.yml)
 
 **A FierceSpeed app · Capture it. Know what’s next.**
 
-[Open Closing the Loops](https://todo-c739d.web.app) · [Open the test environment](https://todo-test-3e90b.web.app) · [Release checklist](TODO.md)
+[Open Takkie](https://todo-c739d.web.app) · [Open the test environment](https://todo-test-3e90b.web.app) · [Release checklist](TODO.md)
 
 **Version 0.3 · pilot.** A working task app for web, Windows and Android. Capture a thought, decide its next action and choose work that fits the time before your next commitment. Start with an empty list. The [delivery checklist](TODO.md) distinguishes working features, tests and release work still to do.
 
@@ -21,7 +21,7 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts. To try the packaged Windows client against the running local server, run `ClosingTheLoops.exe --local` from its extracted directory. The test profile is separate from production.
+Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts. To try the packaged Windows client against the running local server, run `Takkie.exe --local` from its extracted directory. The test profile is separate from production.
 
 In **Settings → Account**, send a password reset, sign out everywhere or delete your hosted account. Deletion requires a recent login. Transfer ownership of any team with other members first. A global sign-out ends all active sessions and assistant access for this identity on this service. Open clients recheck when focused and periodically while visible. The local pilot and each hosted project are separate.
 
@@ -123,7 +123,7 @@ Start without a space or create your own. Each organisation manages its own spac
 
 The pilot uses one web interface, a Windows WebView2 host and an Android WebView host. The Go service targets request-billed Cloud Run, with Firebase Authentication, Firestore and Hosting separated by environment. Firebase email authentication is configured. Both hosted environments have passed two-account isolation, delegation, Firestore, sign-in and MCP checks. Email verification and password recovery were exercised in test. The local MCP process and hosted MCP pilot each expose one authorised space. Remote client compatibility remains unverified. Core recommendations require no paid AI calls. Model requests are opt-in and subject to a daily cap.
 
-The [product and help page](https://todo-c739d.web.app/about.html) lives with this app. The separate FierceSpeed site in Chronological is unchanged. All three clients use the same service and account. The working name is **Closing the Loops**, shortened to **Loops** on small screens. Public paths are provisional.
+The [product and help page](https://todo-c739d.web.app/about.html) lives with this app. The separate FierceSpeed site in Chronological is unchanged. All three clients use the same service and account. Use **Takkie** on every screen. The Android application ID remains com.fiercespeed.closingtheloops for updates. The custom domain is pending.
 
 ## Existing records
 

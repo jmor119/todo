@@ -69,7 +69,7 @@
     'Purpose and principles',
   ];
   function validate(data) {
-    const invalid = 'This file is not a valid Closing the Loops backup.';
+    const invalid = 'This file is not a valid Takkie backup.';
     check(data && data.version === 1 && Number.isSafeInteger(data.revision) && data.revision >= 0, invalid);
     const ids = new Set();
     for (const group of [data.spaces, data.projects, data.items]) {

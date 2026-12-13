@@ -22,7 +22,7 @@ def compare(filename, read):
     print(f'{filename}: verified {len(assets)} assets, SHA256 {sha256(filename.read_bytes()).hexdigest()}')
 
 if args.windows:
-    exe = args.windows / 'ClosingTheLoops.exe'
+    exe = args.windows / 'Takkie.exe'
     if not exe.is_file():
         raise SystemExit('Missing Windows launcher')
     compare(exe, lambda name: (args.windows / 'app' / name).read_bytes())

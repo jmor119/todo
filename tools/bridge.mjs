@@ -112,7 +112,7 @@ export function bridge({ target = 'local', write = false, notify = () => {}, fet
           token = data.access_token;
           until = Date.now() + data.expires_in * 1000;
           res.end(
-            'Closing the Loops connected. Return to your assistant and refresh its tools. You may close this tab.',
+            'Takkie connected. Return to your assistant and refresh its tools. You may close this tab.',
           );
           notify();
         } catch {
@@ -147,7 +147,7 @@ export function bridge({ target = 'local', write = false, notify = () => {}, fet
           ? msg.params.protocolVersion
           : versions[0],
         capabilities: { tools: { listChanged: true } },
-        serverInfo: { name: 'closing-the-loops', version: '0.2.0' },
+        serverInfo: { name: 'takkie', version: '0.3.1' },
       });
     }
     if (msg.method === 'ping') return reply({});

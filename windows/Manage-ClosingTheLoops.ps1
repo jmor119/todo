@@ -13,9 +13,12 @@ if ($TestProfile) {
     $programs = $homeDir
 }
 $root = Join-Path $homeDir 'ClosingTheLoops'
-$link = Join-Path $programs 'Closing the Loops.lnk'
+$link = Join-Path $programs 'Takkie.lnk'
 $marker = 'loops-manifest.json'
-$launcher = 'ClosingTheLoops.exe'
+$launcher = 'Takkie.exe'
+# Upgrade the previous installation in place. Never remove a shortcut pointing elsewhere.
+$priorLauncher = 'ClosingTheLoops.exe'
+$priorLink = Join-Path $programs 'Closing the Loops.lnk'
 function Assert-LoopPath([string]$FilePath) {
     $parent = [IO.Path]::GetFullPath($FilePath)
     while ($parent) {
@@ -29,7 +32,7 @@ function Read-LoopFiles([string]$Folder) {
     $index = Join-Path $Folder $marker
     Assert-LoopPath $index
     $rows = Get-Content -LiteralPath $index -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($rows.Path -notcontains $launcher) { throw 'Unrecognised Windows package.' }
+    if ($rows.Path -notcontains $launcher -and ($Folder -ne $root -or $rows.Path -notcontains $priorLauncher)) { throw 'Unrecognised Windows package.' }
     foreach ($row in $rows) {
         if ($row.Path -notmatch '^[a-zA-Z0-9_+.-]+(\\[a-zA-Z0-9_+.-]+)*$' -or $row.Path -match '(^|\\)[.]' -or $row.Path -match '[.](\\|$)') { throw 'Invalid package path.' }
         $item = Join-Path $Folder $row.Path
@@ -47,8 +50,9 @@ if (Test-Path -LiteralPath $link) {
 $old = @()
 if (Test-Path -LiteralPath $root) {
     $old = @(Read-LoopFiles $root)
-    if (Get-Process -Name ClosingTheLoops -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $root $launcher) }) {
-        throw 'Close Closing the Loops first.'
+    $executables = @((Join-Path $root $launcher), (Join-Path $root $priorLauncher))
+    if (Get-Process -Name Takkie,ClosingTheLoops -ErrorAction SilentlyContinue | Where-Object { $_.Path -in $executables }) {
+        throw 'Close Takkie first.'
     }
 } elseif ($Action -eq 'Uninstall') { return }
 if ($Action -eq 'Install') {
@@ -72,6 +76,12 @@ if ($Action -eq 'Install') {
 } else {
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link }
     Remove-Item -LiteralPath (Join-Path $root $marker)
+}
+if ($old.Path -contains $priorLauncher -and (Test-Path -LiteralPath $priorLink -PathType Leaf)) {
+    Assert-LoopPath $priorLink
+    if ($ws.CreateShortcut($priorLink).TargetPath -eq (Join-Path $root $priorLauncher)) {
+        Remove-Item -LiteralPath $priorLink
+    }
 }
 $dirs = @($root)
 foreach ($row in $old) {

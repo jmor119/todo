@@ -1,4 +1,4 @@
-# Closing the Loops · screen plan
+# Takkie · screen plan
 
 **S07–09 and S11–15.** Open a task → Support file → choose PDF, text or image → Save → Download or Remove. Open an imported item → Source and space links → hide its label, change additional spaces or ignore updates. Open an appointment → Edit series → choose future or all → change its schedule or cancel the series. Test overlapping updates, stale saves and restored Trash. Settings → Edit preferences → Remind me → optional background tab permission. Only the client that records the alert can deliver it.
 

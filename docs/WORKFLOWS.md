@@ -1,4 +1,4 @@
-# Closing the Loops · how work moves
+# Takkie · how work moves
 
 [Screen plan](SCREENS.md) · [Configurable spaces](SPACES.md) · [Delivery milestones](PLAN.md) · [Try the screen walkthrough](screens.html)
 

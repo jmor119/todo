@@ -21,7 +21,7 @@ public final class TeamMessages extends FirebaseMessagingService {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
         Notification alert = new Notification.Builder(this,channel)
                 .setSmallIcon(R.drawable.loops)
-                .setContentTitle("Closing the Loops")
+                .setContentTitle("Takkie")
                 .setContentText("You have a team request to review. Sign in to see it.")
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setAutoCancel(true).setContentIntent(open).build();

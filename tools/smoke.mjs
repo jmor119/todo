@@ -15,7 +15,7 @@ async function check(path, status = 200, method = 'GET') {
 }
 for (let n = 0; ; n++) {
   try {
-    assert.match(await (await check('/')).text(), /<title>Closing the Loops<\/title>/);
+    assert.match(await (await check('/')).text(), /<title>Takkie<\/title>/);
     assert.equal((await (await check('/__/firebase/init.json')).json()).projectId, project);
     assert.equal((await (await check('/api/health')).json()).ok, true);
     const client = await (await check('/api/v1/client')).json();

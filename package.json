@@ -1,6 +1,6 @@
 {
-  "name": "closing-the-loops",
-  "version": "0.3.0",
+  "name": "takkie",
+  "version": "0.3.1",
   "private": true,
   "engines": { "node": ">=22" },
   "scripts": {

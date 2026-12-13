@@ -33,7 +33,7 @@ self.addEventListener('fetch', (e) => {
 });
 self.addEventListener('push', (event) => {
   event.waitUntil(
-    self.registration.showNotification('Closing the Loops', {
+    self.registration.showNotification('Takkie', {
       body: 'You have a team request to review. Sign in to see it.',
       tag: 'loops-request',
       icon: './icon.svg',

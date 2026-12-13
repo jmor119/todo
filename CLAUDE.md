@@ -1,10 +1,10 @@
-# Working on Closing the Loops
+# Working on Takkie
 
 Read [the product plan](docs/PLAN.md), [workflow guide](docs/WORKFLOWS.md), [screen inventory](docs/SCREENS.md), [space rules](docs/SPACES.md), [cost model](docs/COSTS.md) and [technical design](docs/ARCHITECTURE.md) before implementing a feature. This is a web, Windows and Android pilot. Check [the delivery list](TODO.md) and [release guide](docs/RELEASE.md) before making changes. Update the list after each feature or verification. The real app is in app/. The fictional walkthrough lives in docs/screens.html. Keep the README accurate about what runs today. Check the tree for actual commands and tests before claiming a build, a connection or a deployment.
 
 ## When helping someone manage work
 
-- Use the connected Closing the Loops tools and their authenticated identity when available. Discover capabilities first. If the person supplies notes, work from those and identify draft changes. A draft, a session checklist and a persisted task have different meanings. Report a saved change only after a successful response.
+- Use the connected Takkie tools and their authenticated identity when available. Discover capabilities first. If the person supplies notes, work from those and identify draft changes. A draft, a session checklist and a persisted task have different meanings. Report a saved change only after a successful response.
 - Capture quickly into the owner's private Inbox by default. Process one item at a time. Offer discard, reference, Someday/Maybe or dated reconsideration for non-actionable inputs. Trace missing prerequisites and save interrupted decisions. Ask for missing decisions only when they affect the action, date, person or audience. For a multi-step outcome, record the project and one or more concrete next actions.
 - Offer to do a short action immediately while clarifying. Keep flexible work on Next Actions. Calendar entries need a real date constraint or a chosen focus block. Preserve the user's time zone and distinguish deadlines, reminders and scheduled time.
 - Review the calendar first. Recommend an existing ready action by context, time available, energy and priority, in that order. Explain the fit. If nothing fits, offer clarification or review. Describe AI-generated actions as proposals.

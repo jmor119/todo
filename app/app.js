@@ -320,7 +320,7 @@
       if (notify) {
         const registration = await navigator.serviceWorker.getRegistration();
         if (active === store && registration)
-          await registration.showNotification('Closing the Loops', {
+          await registration.showNotification('Takkie', {
             body: 'A scheduled item is coming up. Open your calendar.',
             tag: 'loops-calendar',
           });
@@ -349,7 +349,7 @@
     try {
       const registration = await navigator.serviceWorker.getRegistration();
       if (!registration || store !== active || !document.hidden) return false;
-      await registration.showNotification('Closing the Loops', { tag, body });
+      await registration.showNotification('Takkie', { tag, body });
       return true;
     } catch {
       return false;
@@ -450,7 +450,7 @@
       ? `<div class="eyebrow">Suggested next action</div><h2>${esc(next.title)}</h2><p>${meta(next)}</p>
  <details><summary>Why this action?</summary>Your context allows this action. It takes ${next.minutes} of ${gap} available minutes and fits your energy. Priority breaks ties before duration.</details>
  <div class="controls">${controls(next)}${act('ws-rank', 'Ask AI', '', 'link')}</div>`
-      : `<div class="eyebrow">${isNew ? 'Welcome to Closing the Loops' : 'Next action'}</div>
+      : `<div class="eyebrow">${isNew ? 'Welcome to Takkie' : 'Next action'}</div>
  <h2>${isNew ? 'What’s on your mind?' : inbox.length ? 'Make one decision.' : 'No ready action fits right now.'}</h2>
  <p>${isNew ? 'Start with a single thought. Decide what to do with it when you’re ready.' : inbox.length ? 'Choose the next step for your first unprocessed note.' : 'Check your context, review your projects or capture something new.'}</p>
  <div class="controls">${inbox.length ? act('edit', 'Clarify next', 'arrow', 'primary', inbox[0].id) : act('capture', isNew ? 'Capture a thought' : 'Quick capture', 'plus', 'primary')}</div>`;
@@ -889,7 +889,7 @@
       !filter &&
       store.tenant !== 'personal' &&
       ['today', 'inbox', 'actions', 'waiting', 'done'].includes(page);
-    main.innerHTML = `<aside><div class="brand">${icon('logo')}Closing the Loops</div>
+    main.innerHTML = `<aside><div class="brand">${icon('logo')}Takkie</div>
  <nav aria-label="Main">${primary.map(linkButton).join('')}${linkButton('lists')}</nav>
  <div class="eyebrow">Spaces</div>${data.spaces.map((s) => act('scope', dot(s) + esc(s.name), '', s.id === scope ? 'selected' : '', s.id)).join('')}
  ${nav('spaces', 'Manage spaces')}<div class="rail-end">${linkButton('connections')}${linkButton('settings')}${accountButton()}<small>${icon('lock')}${esc(store.label)}</small></div></aside>
@@ -901,7 +901,7 @@
  <section class="content">${view()}${showBoard ? '<div data-commitments="' + page + '" aria-live="polite"></div>' : ''}</section></main>
  <nav class="bottom" aria-label="Mobile">${['today', 'inbox', 'actions', 'calendar', 'lists'].map(linkButton).join('')}</nav>`;
     if (showBoard) workspace.commitments();
-    document.title = labels[page] + ' · Closing the Loops';
+    document.title = labels[page] + ' · Takkie';
     if (page === 'search') $('input[name=search]').focus();
   }
   function go(k) {
@@ -1522,7 +1522,7 @@
     if (sheet.open) close();
     sheet.replaceChildren();
     pendingImport = null;
-    document.title = 'Closing the Loops';
+    document.title = 'Takkie';
     main.className = 'signed-out';
     main.replaceChildren();
   }
@@ -1553,7 +1553,7 @@
     }[mode];
     main.className = 'signed-out';
     main.innerHTML = `<main class="gate">
-    <div class="brand">${icon('logo')}Closing the Loops</div>
+    <div class="brand">${icon('logo')}Takkie</div>
     <form id="signin" data-mode="${mode}">
      <h1>${title}</h1><p>${description}</p>
      <p role="status" id="authNotice">${esc(hint)}</p>
@@ -2342,7 +2342,7 @@
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'closing-the-loops-' + today() + '.json';
+        a.download = 'takkie-' + today() + '.json';
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 15000);
         return;
@@ -2438,7 +2438,7 @@
     try {
       pendingImport = D.validate(JSON.parse(text));
     } catch {
-      throw Error('Choose a valid Closing the Loops backup.');
+      throw Error('Choose a valid Takkie backup.');
     }
     modal(
       'restore',

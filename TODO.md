@@ -1,4 +1,4 @@
-# Closing the Loops delivery checklist
+# Takkie delivery checklist
 
 A check means implemented and verified at the level stated. Open items include required release evidence. Update this file with each change. The screen IDs are in [the inventory](docs/SCREENS.md).
 
@@ -36,7 +36,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S02, S33, S36. Implement reset from Settings and invalidate earlier sign-ins and paired clients across a service. Verify the cutoff and subsequent sign-in in automated tests.
 - [x] S33. Offer per-field resolution of compatible edits to one item. Reject simultaneous workflow changes, changes to linked records and scheduling conflicts.
 - [x] S02, S36. Require a recent Firebase session for deletion. Check ownership and purge private records and membership access.
-- [ ] S02, S36. Activate Google web sign-in using separate OAuth clients and verify live consent. Test hosted deletion with disposable identities.
+- [ ] S02, S36. Activate Google web sign-in using separate OAuth clients and verify live consent. Hosted deletion passed using disposable identities on test and production.
 - [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
 - [x] S27–30. Named shared spaces with explicit members, separate manual and import privacy prompts, and batch category updates with per-item titles. Verify changes to membership and atomic submission.
 - [x] S29–30. Rename the organisation, withdraw a pending invite, offer or decline ownership, transfer administration on acceptance and allow members to leave. Verify revoked access with Go tests.
@@ -77,7 +77,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [ ] S31–33. Test live provider consent and incremental changes, provider-side filters, expiry, reconnects, retries and failure recovery. Preview filtering is implemented. Offline task sync is out of scope.
 - [ ] S34–35. Hosted OAuth and compatibility tests in Claude, Grok and Copilot. Confirm client registrations and long-term authorisation requirements.
 - [ ] S36–39. Native provider sign-in, retention review and deferred timesheet handoff.
-- [ ] Confirm publication name and domain. The internal package is com.fiercespeed.closingtheloops. The NZD 10 combined budget alerts are configured. Re-estimate release stages after pilot feedback.
+- [x] Confirm the product name **Takkie**. Keep the existing package ID com.fiercespeed.closingtheloops. The NZD 10 combined budget alerts are configured.
+- [ ] Configure the custom domain when ready. Re-estimate release stages after pilot feedback.
 
 ## Release engineering
 
