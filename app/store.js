@@ -71,11 +71,11 @@
             version = result.version;
             return data;
           },
-          async resolve(base, draft) {
+          async resolve(base, draft, choose) {
             const remote = await request('list', 'GET', null, tenant);
             if (!remote.data)
               throw Error('The list changed in another session. Copy your draft before refreshing.');
-            const { merged, changes } = Loops.reconcile(base, draft, Loops.validate(remote.data));
+            const { merged, changes } = Loops.reconcile(base, draft, Loops.validate(remote.data), choose);
             return { merged, changes, version: remote.version };
           },
           async save(next, expected = version) {

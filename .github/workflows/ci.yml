@@ -86,6 +86,9 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet publish windows/Loops.csproj -c Release -r win-x64 --self-contained true -o build/windows
       - run: python tools/check-package.py --windows build/windows
+      - name: Package and verify per-user install, upgrade and uninstall
+        shell: pwsh
+        run: ./windows/Package.ps1 -Directory build/windows
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Closing-the-Loops-win-x64

@@ -151,3 +151,10 @@ The hosted pilot advertises six read tools and three opt-in writes. Its `next_ac
 ### Voice notes
 
 In a compatible browser open a task → Private voice note. Record up to 30 seconds or 192 KiB. Listen, then explicitly save to a separate encrypted record. Clips are excluded from task exports, sharing and the MCP tools. The currently saved clip can be erased in task details. Backups and deleted-list orphan cleanup need a retention process before public rollout. Dictation and voice commands use the browser's speech recognition service after permission. Provider handling can differ by device. Android requests audio capture only for the trusted packaged origin. Test hardware consent, cancellation and backgrounding before store release.
+## Verified deployment and client setup
+
+The [v0.2.0 workflow](https://github.com/jmor119/todo/actions/runs/49145038721) published the same tested build to [test](https://todo-test-3e90b.web.app) and [production](https://todo-c739d.web.app). A rollback drill used only test. It checked the previous pinned release and the restored release on 14 December 2026 (New Zealand). Both required sign-in for the task API. Two synthetic identities in each environment verified invitations, private lists, conditional updates, team removal, assistant consent and revocation. The test identities and records were removed.
+
+For Windows, extract the complete package, verify its Actions digest and close any previous client. Run `./Manage-ClosingTheLoops.ps1 Install` in PowerShell from that folder. The command installs to the current user's Programs directory. Repeat for an upgrade. Use `./Manage-ClosingTheLoops.ps1 Uninstall` from the extracted package to remove managed files. Unrelated files and the browser profile remain. The portable executable also works without the script. The pilot has no trusted Windows publisher signature.
+
+GitHub's protected Play environment has the Android upload credentials backed up in production Secret Manager. Keep the upload certificate for Play registration. Publisher access, policy review and distribution are separate steps. Never put the upload key in the repository or in a build artifact.

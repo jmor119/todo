@@ -19,6 +19,7 @@ var client = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Re
 
 type cloud struct {
 	project, webKey string
+	sessions        repository
 	lookup          func(context.Context, string, string, any) error
 }
 
@@ -106,6 +107,13 @@ func (c cloud) identity(ctx context.Context, token string) (principal, error) {
 	if u.ValidSince != "" {
 		since, e := strconv.ParseInt(u.ValidSince, 10, 64)
 		if e != nil || claims.AuthTime < since {
+			return principal{}, invalid
+		}
+	}
+	if c.sessions != nil {
+		row, err := c.sessions.read(ctx, "sessionCutoffs/"+u.LocalID)
+		var cutoff int64
+		if err != nil || (row.Version != "" && (json.Unmarshal(row.Data, &cutoff) != nil || cutoff <= 0 || claims.AuthTime <= cutoff)) {
 			return principal{}, invalid
 		}
 	}

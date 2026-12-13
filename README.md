@@ -4,7 +4,7 @@
 
 **A FierceSpeed app · Capture it. Know what’s next.**
 
-[Open the test environment](https://todo-test-3e90b.web.app) · [Release checklist](TODO.md)
+[Open Closing the Loops](https://todo-c739d.web.app) · [Open the test environment](https://todo-test-3e90b.web.app) · [Release checklist](TODO.md)
 
 **Version 0.2 · pilot.** A working task app for web, Windows and Android. Capture a thought, decide its next action and choose work that fits the time before your next commitment. Start with an empty list. The [delivery checklist](TODO.md) distinguishes working features, tests and release work still to do.
 
@@ -21,6 +21,8 @@ npm start
 
 Open [the local app](http://127.0.0.1:4173/). Choose **Create account**, verify the email, then sign in. A password must contain at least 15 characters. Every launch starts signed out. Sign-in requires internet access. Local development uses Firebase test accounts and an encrypted local data file. The hosted service, Windows and Android clients need the production API deployment to use production accounts. To try the packaged Windows client against the running local server, run `ClosingTheLoops.exe --local` from its extracted directory. The test profile is separate from production.
 
+In **Settings → Account**, send a password reset or sign out everywhere. A global sign-out ends all active sessions and assistant access for this identity on this service. Open clients recheck when focused and periodically while visible. The local pilot and each hosted project are separate.
+
 ### Personal work and organisations
 
 Start in **Personal**. Under **Manage** create an organisation or join with an invitation code. Owners can invite a verified email, rename their organisation and withdraw invitations. Let a coordinator manage invitations without access to the AI configuration. To hand over administration, offer ownership in **Manage members**. The next owner accepts or declines from **Manage**. Accepting cancels pending invitations. Members can leave. Export personal work from that organisation first because rejoining creates a fresh list. Give the code to that person privately. Codes expire in 24 hours and work once. Switch organisations from the header. The selected list, spaces, calendar and review are private to your membership, including when you own an organisation. Use **Team board** to allow incoming capture requests, review them privately or accept a delegation. In task details choose **Share an update** to write a separate title, optionally include status, a date or a category and preview the audience. These are snapshots. The original task stays private. Use **Support file** for a small PDF, note, PNG or JPEG. **Source and space links** controls the visible label, linked spaces and whether to ignore repeat imports. The board supports proposing dates, reassigning, starting and completing a delegation. The Inbox, Next Actions, Waiting For and Done views show live team commitments separately from the private tasks when viewing all spaces. Today flags follow-ups due and offers requiring a reply.
@@ -33,7 +35,7 @@ Open a task title and select **Private voice note** to record, listen and save a
 
 For a desktop assistant, run `node tools/bridge.mjs` as its stdio server while the local app is running. Ask it to call `connect`, open the link yourself and select one list and space. Access is read-only by default and can be revoked under Settings. Add `--write` only if the assistant should be able to change tasks.
 
-The [MCP guide](docs/RELEASE.md#mcp-pilot) describes the local stdio and hosted OAuth endpoints, individual tool scopes and revocation. Live remote clients require deployment and compatibility checks.
+The [MCP guide](docs/RELEASE.md#mcp-pilot) describes the local stdio and hosted OAuth endpoints, individual tool scopes and revocation. The browser consent flow, nine tools and access revocation were checked using the desktop bridge on test and production. Individual third-party clients need compatibility checks.
 
 ### Connect accounts and review your day
 
@@ -115,9 +117,9 @@ Start without a space or create your own. Each organisation manages its own spac
 
 ## Implementation and planned services
 
-The pilot uses one web interface, a Windows WebView2 host and an Android WebView host. The Go service targets request-billed Cloud Run, with Firebase Authentication, Firestore and Hosting separated by environment. Firebase email authentication is configured. Test Hosting, Cloud Run, Firestore, email verification and password recovery have passed initial live checks. Production is tracked separately in the checklist. The local MCP process and hosted MCP pilot each expose one authorised space. Remote client compatibility remains unverified. Core recommendations require no paid AI calls. Model requests are opt-in and subject to a daily cap.
+The pilot uses one web interface, a Windows WebView2 host and an Android WebView host. The Go service targets request-billed Cloud Run, with Firebase Authentication, Firestore and Hosting separated by environment. Firebase email authentication is configured. Both hosted environments have passed two-account isolation, delegation, Firestore, sign-in and MCP checks. Email verification and password recovery were exercised in test. The local MCP process and hosted MCP pilot each expose one authorised space. Remote client compatibility remains unverified. Core recommendations require no paid AI calls. Model requests are opt-in and subject to a daily cap.
 
-The public product pages belong in the existing FierceSpeed site in Chronological. The public **Open web app** link will lead to a separate signed-in Firebase Hosting site for the full task app. All three clients use the same service and account. The working name is **Closing the Loops**, shortened to **Loops** on small screens. Public paths are provisional.
+The [product and help page](https://todo-c739d.web.app/about.html) lives with this app. The separate FierceSpeed site in Chronological is unchanged. All three clients use the same service and account. The working name is **Closing the Loops**, shortened to **Loops** on small screens. Public paths are provisional.
 
 ## Existing records
 

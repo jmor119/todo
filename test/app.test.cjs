@@ -540,7 +540,16 @@ test('one account source can be mapped to two private spaces without duplicate c
     await a.click('Choose source');
     assert.equal(a.d.querySelectorAll('[name=routes]:checked').length, 2);
     await a.click('Preview items');
-    a.d.querySelector('[name=selected]').click();
+    const filter = a.d.querySelector('[name=filterSource]');
+    const choice = a.d.querySelector('[name=selected]');
+    choice.click();
+    filter.value = 'no matches here';
+    filter.dispatchEvent(new a.w.Event('input'));
+    assert(!choice.checked && choice.disabled);
+    filter.value = '';
+    filter.dispatchEvent(new a.w.Event('input'));
+    assert(!choice.disabled);
+    choice.click();
     await a.click('Import selected');
   }
   const d = a.state();
@@ -686,4 +695,16 @@ test('splitting and merging Inbox notes retains private originals in Reference',
   await a.click('Merge into one');
   assert.equal(a.state().items.filter((i) => i.list === 'reference').length, 3);
   assert.equal(a.state().items[0].origins.length, 2);
+});
+test('account settings can send a password reset and close other sessions after confirmation', async (t) => {
+  const a = await open(t);
+  await a.click('Settings', 'aside');
+  await a.click('Sign out everywhere');
+  assert(a.d.querySelector('aside'));
+  a.w.confirm = () => true;
+  await a.click('Send password reset');
+  assert(a.fixture.calls.some((x) => x.includes('sendOobCode')));
+  await a.click('Sign out everywhere');
+  assert(!a.d.querySelector('aside'));
+  a.has('Signed out on all devices');
 });

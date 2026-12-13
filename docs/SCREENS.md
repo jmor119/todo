@@ -138,3 +138,9 @@ M0–M7 refer to the [delivery sequence](PLAN.md). Each row gives the earliest u
 13. **Several accounts.** S31 → S32 → S07 → S24. Link two mailboxes, two calendars, two Go accounts with overlapping workspaces and a Jira site. Check per-collection overrides, repeated connection, a private capture, duplicate prevention, availability, pause, access denial and disconnect. Test cancellation without losing the S05 draft.
 
 For every destination test loading, empty, filtered empty, stale, offline, unavailable, access lost, failed save and retry where applicable. At narrow widths test large text, no horizontal scrolling of primary actions, TalkBack order and system Back. On Windows and web test keyboard-only completion, focus restoration and screen reader announcements. Use fictional fixtures and record which checks pass per milestone.
+## Account and recovery details
+
+- S02 and S36. Open Account in Settings for a password reset link, this-device sign-out or global sign-out. The global option requires confirmation. Each new API request, including a paired MCP request, checks the authentication time against the stored cutoff. Previously downloaded copies stay on the recipient's device.
+- S16 and S26. Enable team alerts on an organisation list. While signed in, a waiting request can trigger a generic notification. A daily check-in can flag a weekly review due. Browser permissions and a running tab are required.
+- S31–33. Filter a private preview by title. Hiding a row clears its selection. When both sessions changed a compatible task field, choose the saved value or the draft. Confirm before saving against the latest version. Cancel to retain the draft.
+- S39. The hosted sign-in screen links to the public product, help and privacy page. Opening the page never loads an account.

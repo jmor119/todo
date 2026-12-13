@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { Script } from 'node:vm';
 const files = [
   'index.html',
+  'about.html',
   'app.js',
   'workspace.js',
   'audio.js',

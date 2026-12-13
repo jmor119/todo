@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en-NZ">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#103f37" />
+    <title>About, privacy and help · Closing the Loops</title>
+    <link rel="icon" href="icon.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f5f5ee;
+        color: #193932;
+        font:
+          17px/1.65 system-ui,
+          sans-serif;
+      }
+      main,
+      nav {
+        width: min(90%, 760px);
+        margin: auto;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 1.5rem 0;
+      }
+      a {
+        color: #125f52;
+        text-underline-offset: 0.2em;
+      }
+      a:focus-visible {
+        outline: 3px solid #ba5d2c;
+        outline-offset: 4px;
+      }
+      nav a {
+        padding: 0.45em 1em;
+        color: white;
+        background: #103f37;
+        border-radius: 2em;
+        text-decoration: none;
+      }
+      h1 {
+        font-size: clamp(2.6rem, 8vw, 4.3rem);
+        letter-spacing: -0.055em;
+        line-height: 1.03;
+        margin: 0.5em 0;
+      }
+      h2 {
+        font-size: 1.45em;
+        line-height: 1.25;
+      }
+      section {
+        border-top: 1px solid #b9c9bf;
+        margin: 2em 0;
+        padding-top: 0.3em;
+      }
+      small {
+        font-weight: 650;
+        color: #526e60;
+      }
+      strong {
+        font-weight: 650;
+      }
+      .lead {
+        font-size: 1.2em;
+      }
+      footer {
+        padding-bottom: 3em;
+      }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Application"><strong>FierceSpeed</strong><a href="/">Open the app</a></nav>
+    <main>
+      <small>PRODUCTIVITY · PILOT</small>
+      <h1>Closing the Loops</h1>
+      <p class="lead">
+        Capture a thought now. Decide what to do with it when you can give it your attention.
+      </p>
+      <p>
+        Start in your private Inbox. Clarify one item at a time. Do the two-minute jobs, agree on a follow-up
+        for delegated work, and put date-specific commitments on your calendar. Review your open projects each
+        week.
+      </p>
+      <p>
+        <a href="#help">Account help</a> · <a href="#privacy">Privacy</a> ·
+        <a href="#removal">Data controls</a> · <a href="#clients">Windows and Android</a>
+      </p>
+      <section id="help">
+        <h2>Account help</h2>
+        <p>
+          Create an account with a password of at least 15 characters, then follow the verification link in
+          your email. Use <strong>Resend verification</strong> or <strong>Reset password</strong> on the
+          sign-in screen. The test and production systems use separate accounts.
+        </p>
+        <p>
+          To join a team, ask its organiser for a code issued to your verified email. Invitations expire after
+          24 hours. In <strong>Manage</strong>, join with the code. You control whether teammates can send
+          requests to your Inbox.
+        </p>
+        <p>
+          To report a problem, contact your pilot administrator privately. Keep task text, recordings, sign-in
+          links and tokens out of public issue reports.
+        </p>
+      </section>
+      <section id="privacy">
+        <h2>What happens to your data</h2>
+        <p>
+          Firebase Authentication handles sign-in. Resend delivers account emails. The hosted app stores
+          tasks, settings and team records in Google Cloud. The task database is in Sydney. People in a team
+          see what you share on its board. They cannot browse your private list.
+        </p>
+        <p>
+          Sharing creates a separate copy. Removing a shared entry cannot recall a copy someone has already
+          saved. A connected assistant can keep what it has read. Check the space and permissions before you
+          consent.
+        </p>
+        <p>
+          Optional AI requests send the previewed information to the configured provider. Browser dictation
+          may use a speech service. Saving a private voice note is a separate action. Reminders require an
+          active session.
+        </p>
+      </section>
+      <section id="removal">
+        <h2>Export, access and removal</h2>
+        <p>
+          Export each list from Settings before leaving a team. Keep downloaded files private. Exports omit
+          credentials, private attachments and recordings. Remove attachments from their tasks. Disconnect
+          external accounts in Connections and revoke the provider grant separately.
+        </p>
+        <p>
+          Use <strong>Sign out everywhere</strong> in Settings to end sessions on this service. Signing out
+          keeps your account and records. For full account removal, contact your pilot administrator from your
+          verified address. Ownership must be handed over before closing a team owner's account. Self-service
+          deletion and a verified retention schedule are pending.
+        </p>
+      </section>
+      <section id="clients">
+        <h2>Windows and Android</h2>
+        <p>
+          You can use the browser on either device. The native builds are for pilot testing. The Windows
+          package needs WebView2 and has no publisher signature. Android is awaiting Play distribution. Check
+          the <a href="https://github.com/jmor119/todo/actions/workflows/ci.yml">build history</a> for test
+          packages. These require GitHub access.
+        </p>
+      </section>
+      <footer><a href="/">Return to sign in</a></footer>
+    </main>
+  </body>
+</html>

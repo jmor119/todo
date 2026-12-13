@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,9 +60,41 @@ func TestVerifiedSession(t *testing.T) {
 				body, _ := json.Marshal(obj{"users": []obj{user}})
 				return json.Unmarshal(body, reply)
 			}}
-			actor, err := c.identity(context.Background(), token)
+			ctx := context.Background()
+			disk, err := openDisk(filepath.Join(t.TempDir(), "db"), bytes.Repeat([]byte("k"), 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.sessions = disk
+			actor, err := c.identity(ctx, token)
 			if contacted == tc.beforeLookup || (err == nil) != tc.allowed || (tc.allowed && actor.UID != "alice") {
 				t.Fatalf("lookup=%v allowed=%v", contacted, err == nil)
+			}
+			if !tc.allowed {
+				return
+			}
+			s := service{db: disk, identity: c.identity}
+			end := func(input string, want int) {
+				r := httptest.NewRequest("POST", "/api/v1/tenants", strings.NewReader(input))
+				r.Header.Set("Authorization", "Bearer "+token)
+				r.Header.Set("Content-Type", "application/json")
+				w := httptest.NewRecorder()
+				s.ServeHTTP(w, r)
+				if w.Code != want {
+					t.Fatalf("sign out %d want %d", w.Code, want)
+				}
+			}
+			end(`{"action":"endSessions","member":"someone"}`, 400)
+			end(`{"action":"endSessions"}`, 200)
+			end(`{"action":"endSessions"}`, 401)
+			if _, e := c.identity(ctx, token); e == nil {
+				t.Fatal("old session survived sign out")
+			}
+			claims["auth_time"] = time.Now().Unix() + 1
+			raw, _ = json.Marshal(claims)
+			token = "fixture." + base64.RawURLEncoding.EncodeToString(raw) + ".fixture"
+			if _, e := c.identity(ctx, token); e != nil {
+				t.Fatal("fresh login rejected")
 			}
 		})
 	}

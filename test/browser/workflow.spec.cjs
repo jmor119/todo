@@ -139,3 +139,24 @@ test('guided sweep saves each pass and resumes after signing in again', async ({
   await expect(page.locator('main .task')).toHaveCount(2);
   await expect(page.locator('main')).toContainText('Call a friend');
 });
+test('keyboard sign-in, account controls and confirmed global sign-out', async ({ page }) => {
+  await page.goto('/');
+  const email = page.getByLabel('Email', { exact: true });
+  await email.focus();
+  await email.fill('test@example.test');
+  await page.keyboard.press('Tab');
+  const password = page.getByLabel('Password', { exact: true });
+  await expect(password).toBeFocused();
+  await password.fill('fixture long password');
+  await page.keyboard.press('Enter');
+  const preferences = page.locator('aside [data-action="page"][data-id="settings"]').first();
+  await expect(preferences).toBeAttached();
+  await preferences.evaluate((el) => el.click());
+  const button = page.getByRole('button', { name: 'Sign out everywhere', exact: true });
+  await expect(button).toBeVisible();
+  page.once('dialog', (d) => d.accept());
+  await button.press('Enter');
+  await expect(page.locator('#signin')).toBeVisible();
+  await expect(page.locator('aside')).toHaveCount(0);
+  await expect(page.locator('#authNotice')).toContainText('Signed out on all devices');
+});

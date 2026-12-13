@@ -188,3 +188,25 @@ test('series edits are atomic and reminders deduplicate by start time', () => {
   D.changeSeries(d, batch[1].id, { range: 'all', change: 'cancel' });
   assert.equal(d.items.filter((i) => i.list === 'trash').length, 3);
 });
+test('concurrent field edits keep the chosen value and protect the task workflow', () => {
+  const base = D.blank();
+  D.capture(base, 'Call office');
+  const draft = structuredClone(base),
+    latest = structuredClone(base);
+  Object.assign(draft.items[0], { title: 'Call Sam', priority: 3 });
+  Object.assign(latest.items[0], { title: 'Call Jo', minutes: 25 });
+  assert.throws(() => D.reconcile(base, draft, latest), /Both sessions/);
+  for (const pick of ['saved', 'mine']) {
+    const { merged } = D.reconcile(base, draft, latest, ({ field }) => {
+      assert.equal(field, 'title');
+      return pick;
+    });
+    assert.equal(merged.items[0].title, pick === 'mine' ? 'Call Sam' : 'Call Jo');
+    assert.equal(merged.items[0].minutes, 25);
+    assert.equal(merged.items[0].priority, 3);
+    assert.equal(merged.items[0].history.at(-1).action, 'Reconciled edits');
+  }
+  assert.throws(() => D.reconcile(base, draft, latest, () => null), /Both sessions/);
+  latest.items[0].list = 'done';
+  assert.throws(() => D.reconcile(base, draft, latest, () => 'mine'), /Both sessions/);
+});

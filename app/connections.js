@@ -237,7 +237,7 @@ window.LoopsSources = function (ui) {
         .map((i, n) => {
           const already = ui.current.data.items.some((x) => x.external === 'feed:' + i.key);
           return (
-            '<label class="check"><input type="checkbox" name="selected" value="' +
+            '<label class="check" data-preview><input type="checkbox" name="selected" value="' +
             n +
             '"><span>' +
             esc(i.title) +
@@ -258,9 +258,29 @@ window.LoopsSources = function (ui) {
             ' items' +
             (page.more ? ' · Limited preview, more items exist' : '') +
             '. Timed appointments use this device’s time zone. All-day items become dated reminders. Other items enter your private Inbox.',
-        ) + (rows || hint('No matching items.')),
+        ) +
+          (rows
+            ? field('Filter titles in this preview', 'filterSource', '', 'type="search" maxlength="120"') +
+              '<small role="status" id="matches">Filtering clears hidden selections.</small>' +
+              rows
+            : hint('No matching items.')),
         rows ? 'Import selected' : '',
       );
+      const filter = document.querySelector('#sheet [name="filterSource"]');
+      if (filter)
+        filter.addEventListener('input', () => {
+          const query = filter.value.trim().toLocaleLowerCase();
+          let count = 0;
+          for (const label of document.querySelectorAll('#sheet [data-preview]')) {
+            const input = label.querySelector('input');
+            const matches = page.items[Number(input.value)].title.toLocaleLowerCase().includes(query);
+            label.hidden = input.disabled = !matches;
+            if (!matches) input.checked = false;
+            else count++;
+          }
+          document.querySelector('#matches').textContent =
+            count + ' matching. Hidden selections are cleared.';
+        });
     });
   }
   function click(action, id) {

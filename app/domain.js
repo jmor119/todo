@@ -476,7 +476,7 @@
   }
   // Merge only independent edits. Whole records are the smallest unit because
   // a task's destination, progress, dates and history must change together.
-  function reconcile(base, draft, latest) {
+  function reconcile(base, draft, latest, choose) {
     const merged = structuredClone(latest);
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const changes = [];
@@ -497,10 +497,41 @@
       if (base[field].some((i) => !next.has(i.id) || !fresh.has(i.id))) fail();
       const additions = [],
         replacements = new Map();
-      for (const row of draft[field]) {
+      for (let row of draft[field]) {
         const old = previous.get(row.id);
         if (same(row, old)) continue;
-        if (!same(old, fresh.get(row.id))) fail();
+        const current = fresh.get(row.id);
+        if (!same(old, current)) {
+          // Workflow state, audience and linked records must still match the original.
+          if (field !== 'items' || !old || !current || typeof choose !== 'function') fail();
+          const editable = ['title', 'category', 'context', 'energy', 'priority', 'minutes'];
+          const history = (x) => x.history || [];
+          const keys = new Set([...Object.keys(old), ...Object.keys(current), ...Object.keys(row)]);
+          for (const key of keys) {
+            if (editable.includes(key) || key === 'history') continue;
+            if (!same(old[key], current[key]) || !same(old[key], row[key])) fail();
+          }
+          if (
+            !same(history(current).slice(0, history(old).length), history(old)) ||
+            !same(history(row).slice(0, history(old).length), history(old))
+          )
+            fail();
+          const result = structuredClone(current);
+          let kept = false;
+          for (const key of editable) {
+            if (same(row[key], old[key]) || same(row[key], current[key])) continue;
+            if (!same(current[key], old[key])) {
+              const pick = choose({ title: old.title, field: key, saved: current[key], mine: row[key] });
+              if (pick === 'saved') continue;
+              if (pick !== 'mine') fail();
+            }
+            result[key] = row[key];
+            kept = true;
+          }
+          if (!kept) continue;
+          record(result, 'Reconciled edits', new Date());
+          row = result;
+        }
         if (field === 'items') {
           if (row.external && latest.items.some((i) => i.id !== row.id && i.external === row.external))
             fail();

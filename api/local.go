@@ -173,7 +173,7 @@ func startLocal() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	c := cloud{testID, cfg.APIKey, localLookup}
+	c := cloud{project: testID, webKey: cfg.APIKey, lookup: localLookup, sessions: db}
 	s := service{remote: localRemote(), hub: newHub(testID, true), ai: newAssistant(key, true), identity: c.identity, db: db, client: map[string]string{"projectId": testID, "apiKey": c.webKey, "appId": os.Getenv("FIREBASE_WEB_APP_ID"), "social": os.Getenv("LOOPS_SOCIAL")}}
 	allowed := regexp.MustCompile("^[a-z0-9-]+[.](js|css|html|svg|webmanifest)$")
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

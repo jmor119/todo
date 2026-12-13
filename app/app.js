@@ -343,10 +343,66 @@
       if (active === store) saving = false;
     }
   }
-  function dailyReminder() {
-    if (!store || !data || saving || sheet.open || document.hidden || !data.settings.daily) return;
+  async function backgroundNotice(tag, body, active) {
+    if (!document.hidden || window.Notification?.permission !== 'granted' || !navigator.serviceWorker)
+      return false;
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration || store !== active || !document.hidden) return false;
+      await registration.showNotification('Closing the Loops', { tag, body });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  let lastTeamUpdate = '';
+  async function teamNotice() {
+    if (!store || store.tenant === 'personal' || !data?.settings.teamAlerts || saving || sheet.open) return;
+    const active = store;
+    try {
+      const snapshot = await active.team();
+      if (active !== store || !data.settings.teamAlerts) return;
+      const waiting = snapshot.items.filter(
+        (i) =>
+          i.to === snapshot.me && (i.kind === 'request' || (i.kind === 'delegate' && i.state === 'Pending')),
+      );
+      const signature = waiting
+        .map((i) => i.id)
+        .sort()
+        .join(',');
+      if (!signature) {
+        lastTeamUpdate = '';
+        return;
+      }
+      if (signature === lastTeamUpdate) return;
+      if (document.hidden) {
+        if (!(await backgroundNotice('loops-team', 'Open your team Inbox to review incoming work.', active)))
+          return;
+      } else flash('There is new work to review in your team Inbox.');
+      if (active === store) lastTeamUpdate = signature;
+    } catch {
+      /* The next authenticated refresh handles a lost session. */
+    }
+  }
+  async function dailyReminder() {
+    if (!store || !data || saving || sheet.open || !data.settings.daily) return;
     const key = store.tenant + ':' + today();
     if (prompted === key || new Date().toTimeString().slice(0, 5) < data.settings.daily) return;
+    const last = data.review.finished.at(-1);
+    const reviewDue = last ? D.shift(last, 7) <= today() : data.items.length >= 5;
+    if (document.hidden) {
+      const active = store;
+      if (
+        (await backgroundNotice(
+          'loops-review',
+          reviewDue ? 'Your weekly review is due.' : 'Time for your daily check-in.',
+          active,
+        )) &&
+        active === store
+      )
+        prompted = key;
+      return;
+    }
     prompted = key;
     modal(
       'daily',
@@ -354,6 +410,7 @@
       '<p>Check your calendar, process the Inbox and choose an action that fits.</p><div class="inline">' +
         act('checkIn', 'Review today', 'today', 'primary', 'today') +
         act('checkIn', 'Open Inbox', 'inbox', '', 'inbox') +
+        (reviewDue ? act('checkIn', 'Weekly review', 'review', '', 'review') : '') +
         '</div>',
       '',
     );
@@ -806,7 +863,12 @@
     }
   }
   function accountButton() {
-    return act('reloadCloud', 'Refresh', 'review') + act('logout', 'Sign out', 'lock');
+    return (
+      act('reloadCloud', 'Refresh', 'review') +
+      act('resetAccount', 'Send password reset', 'lock') +
+      act('logout', 'Sign out', 'lock') +
+      act('endSessions', 'Sign out everywhere', '', 'danger link')
+    );
   }
   function render() {
     const linkButton = (k) =>
@@ -1146,6 +1208,11 @@
         (window.Notification && navigator.serviceWorker
           ? act('permission', 'Allow background tab notifications', '', 'link')
           : '') +
+        (store.tenant !== 'personal'
+          ? '<label class="check"><input name="teamAlerts" type="checkbox" ' +
+            (s.teamAlerts ? 'checked' : '') +
+            '>Notify me about incoming work while this team is open</label>'
+          : '') +
         field('Daily check-in · while the app is open', 'daily', s.daily || '', 'type="time"') +
         '<small>Leave blank to turn off the daily prompt. No task details appear outside the app.</small>' +
         '<small>All scheduled commitments count, even when the current space hides them.</small>',
@@ -1178,12 +1245,25 @@
         await active.save(next);
       } catch (e) {
         if (!e.stale || store !== active || next !== copy) throw e;
-        const proposal = await active.resolve(data, next);
+        const proposal = await active.resolve(data, next, ({ title, field, saved, mine }) => {
+          if (store !== active) return;
+          const pick = prompt(
+            'Both sessions edited ' +
+              field +
+              ' for “' +
+              title +
+              '”. Enter 1 or 2, or cancel to leave your draft open.\n\n1 · Saved — ' +
+              (saved ?? '') +
+              '\n2 · My draft — ' +
+              (mine ?? ''),
+          );
+          return pick === '1' ? 'saved' : pick === '2' ? 'mine' : undefined;
+        });
         if (store !== active) return;
         if (
           !proposal.changes.length ||
           !confirm(
-            'The list changed in another session. Keep their changes and apply your independent edits?\n\n' +
+            'The list changed in another session. Save the reconciled edits with the latest list?\n\n' +
               proposal.changes.slice(0, 6).join('\n') +
               (proposal.changes.length > 6 ? '\nAnd ' + (proposal.changes.length - 6) + ' more.' : ''),
           )
@@ -1406,6 +1486,7 @@
     }
   }
   function wipe() {
+    lastTeamUpdate = '';
     supportSequence++;
     audioNotes.clear();
     sources.clear();
@@ -1464,6 +1545,7 @@
      <button type="submit" class="primary">${title}${icon('arrow')}</button>
      <div class="login-links">${mode === 'email' ? act('authMode', 'Create account', '', 'link', 'signup') + act('authMode', 'Reset password', '', 'link', 'reset') + act('authMode', 'Resend verification', '', 'link', 'verify') : act('authMode', 'Back to sign in', '', 'link', 'email')}</div>
      ${!LoopsAuth.native && ['signup', 'email'].includes(mode) ? '<div id="social" class="inline">' + act('providers', 'Google or Microsoft sign-in', '', 'link') + '</div>' : ''}
+     ${hosted && !LoopsAuth.native ? '<a class="link" href="/about.html">About, privacy and help</a>' : ''}
      <small>${icon('lock')}${LoopsAuth.local ? 'Local server · Firebase test accounts' : 'Your email must be verified to open your lists.'}</small>
     </form></main>`;
   }
@@ -1839,6 +1921,25 @@
     if (action.startsWith('source-')) return sources.click(action.slice(7), k);
     if (action.startsWith('ws-')) return workspace.click(action, k, b);
     switch (action) {
+      case 'endSessions': {
+        const session = auth;
+        if (
+          !confirm(
+            'End all your sessions on this service, including paired assistants? Unsaved changes on other devices may be lost.',
+          )
+        )
+          return;
+        await session.manage({ action: 'endSessions' });
+        if (session === auth) signOut('Signed out on all devices. Sign in again to continue.');
+        return;
+      }
+      case 'resetAccount': {
+        const session = auth;
+        if (!confirm('Request a reset link for ' + store.label + '?')) return;
+        const result = await LoopsAuth.login('reset', store.label);
+        if (session === auth) flash(result.message);
+        return;
+      }
       case 'page':
         return go(k);
       case 'scope':
@@ -2415,13 +2516,14 @@
   document.addEventListener('visibilitychange', recheck);
   setInterval(checkExpiry, 10000);
   setInterval(dailyReminder, 30000);
+  setInterval(teamNotice, 60000);
   setInterval(remind, 30000);
   setInterval(() => {
     if (data && page === 'today' && !sheet.open && !saving && !main.contains(document.activeElement))
       render();
   }, 60000);
   setInterval(() => {
-    if (combined || store?.tenant !== 'personal') recheck();
+    if (store) recheck();
   }, 60000);
   showLogin();
   if (

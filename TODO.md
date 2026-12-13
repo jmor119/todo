@@ -33,14 +33,17 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Implement nine local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.
 - [x] S02. Implement Google and Microsoft web sign-in for configured environments. Check email fallback in a simulated browser.
 - [x] S33. Preserve a draft on stale saves. Offer confirmed reconciliation of independent records. Reject overlapping appointments and same-record conflicts.
-- [ ] S02, S33, S36. Register and test real social accounts, device-wide revocation and verified deletion.
+- [x] S02, S33, S36. Implement reset from Settings and invalidate earlier sign-ins and paired clients across a service. Verify the cutoff and subsequent sign-in in automated tests.
+- [x] S33. Offer per-field resolution of compatible edits to one item. Reject simultaneous workflow changes, changes to linked records and scheduling conflicts.
+- [ ] S02, S36. Register and test real social accounts and verified account deletion.
 - [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
 - [x] S27–30. Named shared spaces with explicit members, separate manual and import privacy prompts, and batch category updates with per-item titles. Verify changes to membership and atomic submission.
 - [x] S29–30. Rename the organisation, withdraw a pending invite, offer or decline ownership, transfer administration on acceptance and allow members to leave. Verify revoked access with Go tests.
 - [x] S29–30. Owner-assigned invitation coordinators and approved title templates with automatic category and space routing for confirmed team intake.
 - [x] S16. Delegate on a private team board, accept or decline, propose and agree follow-up dates, reassign and track progress.
 - [x] S16. Surface incoming requests, accepted actions, waiting items, completions and due follow-ups from one team record in the main lists.
-- [ ] S16. Notification delivery and handling of overlapping grants.
+- [x] S16. Add opt-in, private incoming request alerts while the team is open and generic daily or weekly reminders in a background tab.
+- [ ] S16. Closed-app delivery and explicit reconciliation of overlapping grants.
 - [x] S24–25. Combined private calendar snapshot across memberships, agenda, week and month views. Add category search, repeating next actions, matching alternatives and review prompts.
 - [x] S31–32. Implement OAuth for multiple accounts, server-side encrypted grants, per-collection private space mappings and bounded mail, calendar, Jira and Go previews. Test with simulated APIs.
 - [ ] S24–25, S31–32. Register OAuth clients, validate live consent flows, reconcile external edits, and implement background sync.
@@ -54,7 +57,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [ ] S34–35. Live cloud vendor tests, invoice reconciliation and broader MCP parity.
 - [x] S38. Optional Tally draft for completed tasks. Require actual minutes, produce a stable non-billable draft and leave submission to the user.
 - [ ] S38. Direct OAuth handoff to Tally, confirmation and reconciliation of accepted entries.
-- [ ] S39. FierceSpeed product, support, legal, deletion and download pages in Chronological.
+- [x] S39. Provide product, help, privacy, access controls and distribution information within the task app.
+- [ ] S39. Approved legal and deletion process and separate marketing site. Chronological stays unchanged by instruction.
 
 ## Further product work
 
@@ -66,7 +70,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S11–15. Edit times for future or all occurrences. Cancel a series. Use a conditional server write for duplicate-safe 10-minute reminders in a signed-in browser tab.
 - [ ] S18–26. Bulk changes, background review reminders, time zones and confirmed external writes.
 - [ ] S27–30. Add more roles, lifecycle operations and revocation tests across all integrated providers.
-- [ ] S31–33. Test live provider consent and incremental changes, inbox filters, expiry, reconnects, retries, same-record merge UI and encrypted offline sync.
+- [ ] S31–33. Test live provider consent and incremental changes, provider-side filters, expiry, reconnects, retries and encrypted offline sync. Preview filtering is implemented.
 - [ ] S34–35. Hosted OAuth and compatibility tests in Claude, Grok and Copilot. Confirm client registrations and long-term authorisation requirements.
 - [ ] S36–39. Native provider sign-in, export scope, deletion and retention, timesheet prompts and product site.
 - [ ] Confirm publication name, application IDs, domains and operating budget. Re-estimate release stages after pilot feedback.
@@ -77,7 +81,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Author Go API tests covering access control, stale versions and invalid input.
 - [x] Compile the Go API and run access, version and encrypted persistence tests. Verify that a temporary Firebase test identity can sign in, cannot read an unknown tenant and loses access after disabling. Remove that identity.
 - [x] Verify the production Go transport and Firestore transaction path in the hosted test project using two temporary Firebase users. Confirm role isolation, single-use invitations, conflicting saves, delegation, removal, disabled accounts, OAuth MCP duplicate prevention and revocation. Delete the test documents and both identities.
-- [ ] Verify the same checks in production after release.
+- [x] Repeat the two-user test in production. Confirm both authenticated identities before testing denial for non-members. Verify MCP pairing, revocation, delegation, stale saves, removal and disabled identity. Remove the synthetic documents and accounts.
 - [x] Define desktop and phone Playwright cases for capture, progress, reload, offline and Done.
 - [x] Run Playwright on GitHub Actions in Chromium, including sign-in, progress, reauthentication, offline privacy and Done at two viewport sizes.
 - [x] Configure CI checks for pull requests and main, plus web, Windows and Android artifacts.
@@ -87,26 +91,28 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Add a test provisioning and release command, enforce environment restrictions, and generate the server encryption key through Secret Manager.
 - [x] Provision both projects with Firestore, Artifact Registry, encryption keys and short-lived Google deployment identities. Enable GitHub test delivery. Verify the first Cloud Run health check.
 - [x] Verify [Firebase Hosting, test delivery and smoke checks](https://github.com/jmor119/todo/actions/runs/49144066066). Correct competing Cloud Run revision pins with a single Hosting rule.
-- [ ] Rehearse rollback and promote the tested build.
+- [x] In test, serve the previous Hosting version and its pinned API, verify health and denial, restore the candidate and compare all 15 assets. Promote [v0.2.0 through both environments](https://github.com/jmor119/todo/actions/runs/49145038721).
 - [x] Compile a local Windows x64 executable with the WebView2 SDK and package its web assets.
 - [x] Build an Android debug APK using Android SDK 36 tools and verify the APK signature and manifest.
 - [x] Configure opt-in upload of a signed Android bundle to a Play internal draft.
-- [ ] Verify Windows install, upgrade, signing and uninstall on a clean PC.
-- [ ] Verify Android lifecycle on device, signed bundle, internal Play release, policy reviews and production rollout.
+- [x] Test a per-user Windows install, in-place reinstall, shortcut and uninstall using an isolated profile. Verify preservation of unrelated files.
+- [ ] Test a cross-version Windows upgrade with a trusted publisher signature and interactive WebView on a clean PC.
+- [x] Create a dedicated Android upload key, back it up in Secret Manager, protect the tag-only GitHub signing environment and verify the signed v0.2.0 AAB and payload. Exercise APK install, launch, resume, cold share and default microphone denial on an isolated Android 13 emulator.
+- [ ] Verify on physical hardware and complete Play registration, internal testing, policy checks and rollout.
 - [ ] Complete security, accessibility, backup/restore, spend checks and release sign-off.
 
-## Verification record · 13 December 2026
+## Verification record · 14 December 2026
 
 | Check | Result |
 | --- | --- |
 | Web build and loopback HTTP | Built from an asset allowlist. Root returned HTTP 200 |
 | Local pilot | [Windows launcher source](windows/Program.cs) supports a separate local test profile with `--local`. Tested the loopback server and all 15 built assets with real Firebase authentication and a scripted MCP client. The Windows process started but WebView2 reported access denied before loading the first asset in the restricted test session. Verify on a clean PC. |
 | Previous package baseline | Web build `4472932755f1ce06`. All ten assets matched the local HTTP responses, Windows folder and signed debug APK. Local distribution checksums are in `outputs/SHA256SUMS.txt` |
-| Node | 38 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
+| Node | 40 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
 | Playwright | Eight cases passed across desktop and phone on GitHub Actions. Local worker creation returned EPERM. Sign-in and registration screens also checked in Chrome |
 | Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. WebView2 failed to initialise in the local restricted session |
-| Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. The downloaded CI debug APK for revision `03f05d95` also passed v2 verification. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |
+| Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. The downloaded CI debug APK for revision `03f05d95` also passed v2 verification. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Android 13 emulator startup, resume and share passed. Physical device pending |
 | API | Go vet, API tests, GitHub race checks and container build passed. Two temporary Firebase test identities exercised the local API. Verified denial before joining, separate private data, single-use codes, stale-save rejection, delegation acceptance, access removal and rejection of a disabled account. Removed both test users |
 | Account email | Resend accepted SMTP authentication. Both Firebase projects use the branded relay. Both GitHub environments contain the mail secret. The gcloud run verified both Secret Manager values. Test project verification and password reset links delivered and used successfully on 14 December |
 | OAuth and AI | Simulated API tests cover consent state, credential isolation, Google and Microsoft calendar deduplication, Jira queries, Go assignment, request caps and adverse model responses. Local Ollama passed a real request through the Go service. No live cloud model or connector tests |
-| Automation | Workflow syntax checked with actionlint. GitHub environments and Firebase Auth configured. Test Hosting and Firestore live. Production and Play promotion require separate checks |
+| Automation | Workflow syntax checked with actionlint. GitHub environments and Firebase Auth configured. Both hosted environments live. Play promotion pending |

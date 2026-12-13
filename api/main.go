@@ -144,6 +144,19 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 	if decode(r, &req) != nil {
 		return nil, invalid
 	}
+	if req.Action == "endSessions" {
+		if req.Tenant != "" || req.Member != "" || req.Code != "" || req.Email != "" || req.Name != "" {
+			return nil, invalid
+		}
+		path := "sessionCutoffs/" + actor.UID
+		old, err := s.db.read(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		data, _ := json.Marshal(time.Now().Unix())
+		_, err = s.db.save(ctx, path, list{Data: data, Version: old.Version}, nil)
+		return obj{"signedOut": err == nil}, err
+	}
 	var g group
 	var version string
 	var result any
@@ -466,6 +479,7 @@ func main() {
 	if c.webKey == "" || (c.project != "todo-test-3e90b" && c.project != "todo-c739d") {
 		log.Fatal("invalid environment")
 	}
+	c.sessions = c
 	s := service{remote: newRemote(c.project), hub: newHub(c.project, false), ai: deployedAssistant(), identity: c.identity, db: c, client: map[string]string{"projectId": c.project, "apiKey": c.webKey, "appId": os.Getenv("FIREBASE_WEB_APP_ID"), "social": os.Getenv("LOOPS_SOCIAL")}}
 	port := os.Getenv("PORT")
 	if port == "" {
