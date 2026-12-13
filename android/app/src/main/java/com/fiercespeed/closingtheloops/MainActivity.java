@@ -15,6 +15,9 @@ public final class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/index.html";
     private WebView browser;
     private ValueCallback<Uri[]> chooser;
+    private PermissionRequest microphone;
+    private static final int AUDIO_PERMISSION = 31;
+    private static final String RECORD = android.Manifest.permission.RECORD_AUDIO;
     private String backup;
     private String share;
 
@@ -61,6 +64,23 @@ public final class MainActivity extends Activity {
             }
         });
         browser.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                String[] requested = request.getResources();
+                if (!trustedMicrophoneOrigin(request) || requested.length != 1 ||
+                    !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(requested[0]) || microphone != null) {
+                    request.deny();
+                    return;
+                }
+                if (checkSelfPermission(RECORD)==android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } else {
+                    microphone=request;
+                    requestPermissions(new String[]{RECORD}, AUDIO_PERMISSION);
+                }
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (request==microphone) microphone=null;
+            }
             @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams p) {
                 if(chooser!=null) chooser.onReceiveValue(null);
                 chooser=cb;
@@ -72,6 +92,22 @@ public final class MainActivity extends Activity {
             share=getIntent().getStringExtra(Intent.EXTRA_TEXT);
         }
         browser.loadUrl(HOME);
+    }
+
+    private boolean trustedMicrophoneOrigin(PermissionRequest request) {
+        Uri origin=request.getOrigin();
+        return HOME.equals(browser.getUrl()) && "https".equals(origin.getScheme()) &&
+            "appassets.androidplatform.net".equals(origin.getAuthority());
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
+        super.onRequestPermissionsResult(code,names,results);
+        if (code!=AUDIO_PERMISSION || microphone==null) return;
+        PermissionRequest request=microphone;
+        microphone=null;
+        if (trustedMicrophoneOrigin(request) && results.length==1 &&
+                results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        } else request.deny();
     }
 
     private final class BackupWriter {
@@ -104,6 +140,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(chooser!=null)chooser.onReceiveValue(null);
+        if (microphone!=null) microphone.deny();
         browser.destroy();
         super.onDestroy();
     }

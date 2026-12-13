@@ -233,6 +233,7 @@
         .join('') || empty('No fixed commitments.', 'calendar')
     );
   }
+  const audioNotes=window.LoopsAudio({act,modal,esc,error,flash,close,get store(){return store;}});
   const sources = window.LoopsSources({
     get current(){ return {store,data}; },act,esc,card,field,pick,modal,close,commit,flash,error
   });
@@ -466,6 +467,7 @@
       ) +
       '</div><div class="stack">' +
       orgPanel() + workspace.teamCard() +
+      (hosted ? card('Assistant access','<p>Review short-lived MCP authorisations for this list.</p>'+act('mcpSessions','Connected assistants','lock')):'') +
       card('AI assistance', '<p>Choose a model for this list. Preview each request before sending anything.</p>' + act('ws-ai', 'AI settings', 'settings')) +
       card(
         'Backup and restore',
@@ -575,10 +577,12 @@
     document.documentElement.scrollTop = 0;
   }
   function close() {
+    if(sheet.querySelector('[data-mode=consent]'))pendingConsent=null;
     if (voice) {
       voice.abort();
       voice = null;
     }
+    audioNotes.clear();
     sources.clear();
     workspace.clear();
     sheet.close();
@@ -608,7 +612,7 @@
       'capture',
       'Quick capture',
       `<label>What’s on your mind?<textarea autofocus name="title" required maxlength="300" placeholder="A thought, task or question…">${esc(text)}</textarea></label>
- ${window.SpeechRecognition || window.webkitSpeechRecognition ? act('dictate', 'Dictate', 'mic', 'link') : ''}
+ ${window.SpeechRecognition || window.webkitSpeechRecognition ? '<div class="inline">'+act('dictate', 'Dictate', 'mic', 'link')+act('command','Voice command','mic','link')+'</div>' : ''}
  ${destination(scope)}
  ${store.tenant !== 'personal' ? act('ws-request','Capture for a teammate','teams','link') : ''}
  <small>${icon('lock')}Only you · You can clarify this later.</small>`,
@@ -631,6 +635,7 @@
  ${!['done', 'inbox', 'trash', 'event'].includes(i.list) ? act('edit', 'Edit', 'edit', '', i.id) : ''}</div>
  ${i.input !== i.title ? '<p>Original capture</p><blockquote>' + esc(i.input) + '</blockquote>' : ''}
  ${workspace.options(i)}
+ ${act('memo','Private voice note','mic','link',i.id)}
  <details><summary>History · ${i.history.length}</summary>${history}</details>
  ${i.list !== 'trash' ? act('discard', 'Move to Trash', 'trash', 'danger link bottom-action', i.id) : ''}`,
       '',
@@ -760,6 +765,8 @@
     const v = Object.fromEntries(new FormData(f)),
       k = f.dataset.id,
       mode = f.dataset.mode;
+    if(mode==='consent')return authorise('allow',v.consentSpace);
+    if (mode==='command') return commit(d=>{D.change(d,k,f.querySelector('[type=submit]').dataset.command);},'Action confirmed.');
     if (mode.startsWith('source-')) return sources.submit(mode.slice(7),v,f);
     if (mode.startsWith('ws-')) return workspace.submit(mode, v, k, f);
     switch (mode) {
@@ -861,6 +868,7 @@
     }
   }
   function wipe() {
+    audioNotes.clear();
     sources.clear();
     workspace.clear();
     data = null;
@@ -881,6 +889,7 @@
     main.replaceChildren();
   }
   function signOut(hint = '') {
+    pendingConsent=null;
     generation++;
     auth?.stop();
     auth = null;
@@ -936,6 +945,7 @@
       data = loaded;
       main.className = '';
       go(where);
+      if(pendingConsent){await consentPanel();return;}
       if (queuedText) {
         capture(queuedText);
         queuedText = '';
@@ -973,6 +983,51 @@
     } finally {
       if (instance === generation) saving = false;
     }
+  }
+  let pendingConsent=null;
+  if(hosted&&location.hash.startsWith('#authorize=')){
+    const encoded=location.hash.slice(11);
+    history.replaceState(null,'',location.pathname);
+    try{
+      if(encoded.length<8192){
+        const raw=atob(encoded.replaceAll('-','+').replaceAll('_','/'));
+        pendingConsent=JSON.parse(new TextDecoder().decode(Uint8Array.from(raw,x=>x.charCodeAt(0))));
+      }
+    }catch{pendingConsent=null;}
+  }
+  async function consentPanel(){
+    const current=store;
+    const out=await current.consent(pendingConsent?{action:'preview',request:pendingConsent}:undefined);
+    if(current!==store)return;
+    if(!pendingConsent){
+      const rows=out.permissions.map(p=>'<section class="provider"><strong>'+esc(p.client)+'</strong><small>'+esc(p.space==='unfiled'?'Unfiled':space(p.space)?.name||'Space unavailable')+' · '+esc(p.scope)+' · until '+stamp(p.until*1000)+'</small>'+act('revokeMcp','Revoke access','','danger link',p.id)+'</section>').join('');
+      return modal('sessions','Connected assistants','<p>Use this address with a registered MCP client.</p><code>'+esc(out.endpoint)+'</code>'+(rows||'<p>No active authorisations in this list.</p>'),'');
+    }
+    const name=tenants.find(t=>t.id===current.tenant).name;
+    const write=out.scope==='tasks.read tasks.write';
+    modal('consent','Connect an assistant?',
+      '<p><strong>'+esc(out.client)+'</strong> requests '+(write?'permission to read, capture, clarify and update progress':'read-only access')+' in one private space for up to 15 minutes.</p>'+
+      '<p>This includes task titles, dates, projects and progress. The client may retain information it reads. You can revoke access in Settings.</p>'+
+      pick('List','consentTenant',tenants.map(t=>[t.id,t.name]),current.tenant)+
+      pick('Space in '+esc(name),'consentSpace',[['','Choose a space'],['unfiled','Unfiled only'],...data.spaces.map(s=>[s.id,s.name])],'')+
+      '<small>Return address · '+esc(out.redirect)+'</small><div class="inline">'+act('denyMcp','Deny access','','danger link')+'</div>',
+      write?'Allow reading and changes':'Allow read only');
+    $('#editor [name=consentSpace]').required=true;
+  }
+  async function authorise(action,spaceID=''){
+    if(saving||!pendingConsent)return;
+    const current=store,request=pendingConsent;
+    saving=true;
+    try{
+      const out=await current.consent({action,space:spaceID,request});
+      if(current!==store||request!==pendingConsent)return;
+      const url=new URL(out.redirect);
+      const expected=new URL(request.Redirect);
+      if(url.origin!==expected.origin||url.pathname!==expected.pathname||url.searchParams.get('state')!==request.State)throw Error('Unexpected authorisation response.');
+      pendingConsent=null;
+      close();
+      location.replace(url.href);
+    }finally{if(current===store)saving=false;}
   }
   function orgPanel() {
     const t = tenants.find((t) => t.id === store.tenant);
@@ -1058,14 +1113,25 @@
     }
     modalVoiceConsent();
   }
-  function modalVoiceConsent() {
+  function modalVoiceConsent(commandMode=false) {
     if (!confirm('Your browser may send speech to its recognition provider. Start dictation?')) return;
     const field = $('textarea[name=title]');
     const recorder = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
     recorder.lang = navigator.language;
     voice = recorder;
     recorder.onresult = (e) => {
-      field.value = (field.value + ' ' + e.results[0][0].transcript).trim();
+      if(voice!==recorder||!field.isConnected||!data)return;
+      const text=e.results[0][0].transcript.trim().slice(0,300);
+      if(!commandMode){field.value=(field.value+' '+text).trim().slice(0,300);return;}
+      if(!text)return;
+      const suggestion=D.command(data,scope,text);
+      if(suggestion.capture || field.value.trim()){
+        field.value=(field.value+' '+(field.value.trim()?text:suggestion.capture)).trim().slice(0,300);
+        flash('Review this private draft before saving.');return;
+      }
+      const chosen=item(suggestion.id);
+      modal('command','Confirm voice command','<blockquote>'+esc(text)+'</blockquote><h3>'+esc(chosen.title)+'</h3><small>'+spaceTag(chosen.space)+' · '+stateNames[chosen.list]+'</small>',suggestion.action,chosen.id);
+      sheet.querySelector('[type=submit]').dataset.command=suggestion.action;
     };
     recorder.onerror = () => {
       if (voice === recorder && sheet.open)
@@ -1140,6 +1206,22 @@
         return edit(i);
       case 'detail':
         return detail(i);
+      case 'mcpSessions':return consentPanel();
+      case 'denyMcp':return authorise('deny');
+      case 'revokeMcp':{
+        const current=store;
+        await current.consent({action:'revoke',id:k});
+        if(store===current)return consentPanel();
+        return;
+      }
+      case 'memo':return audioNotes.open(i);
+      case 'recordNote':return audioNotes.start();
+      case 'stopNote':return audioNotes.stop();
+      case 'saveNote':return audioNotes.save(false);
+      case 'eraseNote':return audioNotes.save(true);
+      case 'command':
+        if(voice)return voice.stop();
+        return modalVoiceConsent(true);
       case 'dictate':
         return dictate();
       case 'event':
@@ -1315,6 +1397,10 @@
       },'Checklist saved.').then(()=>{if(el.isConnected)el.checked=!el.checked;});
     }
     if (el.name==='collection')sources.routeFields(el);
+    if(el.name==='consentTenant'&&pendingConsent&&!saving){
+      $('#editor').dataset.mode='switching';
+      return openTenant(el.value);
+    }
     if (el.name === 'tenant') {
       if (saving) {
         el.value = store.tenant;

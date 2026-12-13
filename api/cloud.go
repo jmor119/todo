@@ -165,7 +165,7 @@ func (c cloud) save(ctx context.Context, path string, input list, check *guard) 
 		condition = obj{"updateTime": input.Version}
 	}
 	writes := []obj{{"update": obj{"name": c.prefix() + "/" + path, "fields": fields}, "currentDocument": condition}}
-	if check != nil {
+	for ; check != nil; check = check.Next {
 		// Commit the membership precondition and the list update atomically.
 		writes = append(writes, obj{
 			"update":          obj{"name": c.prefix() + "/" + check.Path, "fields": obj{"lastWrite": obj{"stringValue": newID()}}},

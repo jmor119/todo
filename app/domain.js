@@ -350,7 +350,20 @@
       data.review.step = 0;
     } else data.review.step++;
   }
+  function command(data,scope,phrase) {
+    const raw=clean(phrase);
+    const m=/^(start|pause|resume|complete|finish|reopen|capture|add)\s+(.+?)[.!?]*$/i.exec(raw);
+    const actions={start:'Start',pause:'Pause',resume:'Resume',finish:'Complete',complete:'Complete',reopen:'Reopen'};
+    if(!m)return {capture:raw};
+    const action=actions[m[1].toLowerCase()];
+    if(!action)return {capture:m[2]};
+    const allowed={Start:['ready'],Pause:['active'],Resume:['paused'],Complete:['ready','paused','active','waiting'],Reopen:['done']};
+    const normalize=s=>s.toLowerCase().trim().replace(/[.!?]+$/,'');
+    const matches=data.items.filter(i=>(!scope||i.space===scope)&&allowed[action].includes(i.list)&&normalize(i.title)===normalize(m[2]));
+    return matches.length===1?{action,id:matches[0].id}:{capture:raw};
+  }
   const api = {
+    command,
     blank,
     validate,
     day,

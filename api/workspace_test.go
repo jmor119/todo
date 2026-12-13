@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -200,5 +201,31 @@ func TestProviderBoundaries(t *testing.T) {
 	})
 	if _, e := a.ask(context.Background(), "openai", "sample", "synthetic", "rank", []candidate{{Title: "Test"}}); !errors.Is(e, unavailable) {
 		t.Fatal("accepted unknown action")
+	}
+}
+func TestVoiceNote(t *testing.T) {
+	p := newPilot(t)
+	id := "a1234567-abcd-1234-8abc-123456789abc"
+	list := obj{"data": obj{"version": 1, "items": []obj{{"id": id}}, "projects": []string{}, "spaces": []string{}}}
+	p.call("owner", "list", list, 200)
+	p.call("bob", "list", list, 200)
+	audio := base64.StdEncoding.EncodeToString([]byte("OggS synthetic audio bytes"))
+	body := obj{"action": "record", "format": "audio/ogg", "audio": audio, "id": id}
+	p.call("bob", "memo", body, 200)
+	p.call("bob", "memo", body, 409)
+	req := obj{"action": "load", "id": id}
+	if p.call("owner", "memo", req, 200)["audio"] != nil {
+		t.Fatal("owner can hear private audio")
+	}
+	x := p.call("bob", "memo", req, 200)
+	if x["audio"] != audio {
+		t.Fatal("audio round trip failed")
+	}
+	body["version"] = x["version"]
+	body["format"] = "audio/mp4"
+	p.call("bob", "memo", body, 400)
+	p.call("bob", "memo", obj{"action": "erase", "id": id, "version": x["version"]}, 200)
+	if p.call("bob", "memo", req, 200)["audio"] != nil {
+		t.Fatal("audio remains")
 	}
 }

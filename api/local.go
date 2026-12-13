@@ -59,7 +59,12 @@ func (d *disk) read(ctx context.Context, path string) (list, error) {
 func (d *disk) save(ctx context.Context, path string, next list, check *guard) (list, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.rows[path].Version != next.Version || (check != nil && d.rows[check.Path].Version != check.Version) {
+	for ; check != nil; check = check.Next {
+		if d.rows[check.Path].Version != check.Version {
+			return list{}, conflict
+		}
+	}
+	if d.rows[path].Version != next.Version {
 		return list{}, conflict
 	}
 	updated := map[string]list{}
@@ -179,7 +184,7 @@ func startLocal() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/13.4.0/ https://apis.google.com; frame-src https://todo-test-3e90b.firebaseapp.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com https://todo-test-3e90b.firebaseapp.com")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; script-src 'self' https://www.gstatic.com/firebasejs/13.4.0/ https://apis.google.com; frame-src https://todo-test-3e90b.firebaseapp.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com https://todo-test-3e90b.firebaseapp.com")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			s.ServeHTTP(w, r)
 			return

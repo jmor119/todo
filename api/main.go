@@ -53,6 +53,7 @@ type summary struct {
 	Role string `json:"role"`
 }
 type guard struct {
+	Next    *guard
 	Path    string
 	Version string
 }
@@ -62,6 +63,7 @@ type repository interface {
 	groups(context.Context, string) ([]summary, error)
 }
 type service struct {
+	remote   *remoteConfig
 	hub      *connectorHub
 	ai       *assistant
 	client   map[string]string
@@ -97,7 +99,7 @@ func (s service) group(ctx context.Context, id string) (group, *guard, error) {
 	if row.Version == "" || json.Unmarshal(row.Data, &g) != nil || g.ID != id || g.Members == nil || g.Invitations == nil {
 		return g, nil, forbidden
 	}
-	return g, &guard{path, row.Version}, nil
+	return g, &guard{Path: path, Version: row.Version}, nil
 }
 func (s service) scope(ctx context.Context, actor principal, id string) (string, *guard, error) {
 	if id == "personal" {
@@ -238,6 +240,12 @@ func (s service) operate(ctx context.Context, actor principal, r *http.Request) 
 	if len(r.Header.Values("X-Loops-Tenant")) != 1 {
 		return nil, invalid
 	}
+	if r.URL.Path == "/api/v1/consent" {
+		return s.consent(ctx, actor, r)
+	}
+	if r.URL.Path == "/api/v1/memo" {
+		return s.memo(ctx, actor, r)
+	}
 	if r.URL.Path == "/api/v1/connections" {
 		return s.connections(ctx, actor, r)
 	}
@@ -298,6 +306,10 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/.well-known/oauth-") || strings.HasPrefix(r.URL.Path, "/oauth/") {
+		s.remoteHTTP(w, r)
+		return
+	}
 	switch origin := r.Header.Get("Origin"); origin {
 	case "https://appassets.androidplatform.net", "https://loops.local":
 		w.Header().Set("Vary", "Origin")
@@ -317,7 +329,7 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"ok":true}`)
 		return
 	}
-	if r.URL.Path != "/api/v1/list" && r.URL.Path != "/api/v1/tenants" && r.URL.Path != "/api/v1/ai" && r.URL.Path != "/api/v1/team" && r.URL.Path != "/api/v1/connections" {
+	if r.URL.Path != "/api/v1/list" && r.URL.Path != "/api/v1/tenants" && r.URL.Path != "/api/v1/ai" && r.URL.Path != "/api/v1/team" && r.URL.Path != "/api/v1/connections" && r.URL.Path != "/api/v1/memo" && r.URL.Path != "/api/v1/consent" {
 		w.WriteHeader(404)
 		return
 	}
@@ -340,6 +352,9 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	limit := int64(maxList + 1024)
 	if r.URL.Path != "/api/v1/list" {
 		limit = 16384
+		if r.URL.Path == "/api/v1/memo" {
+			limit = 270000
+		}
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	result, e := s.operate(ctx, actor, r)
@@ -371,7 +386,7 @@ func main() {
 	if c.webKey == "" || (c.project != "todo-test-3e90b" && c.project != "todo-c739d") {
 		log.Fatal("invalid environment")
 	}
-	s := service{hub: newHub(c.project, false), ai: deployedAssistant(), identity: c.identity, db: c, client: map[string]string{"projectId": c.project, "apiKey": c.webKey, "appId": os.Getenv("FIREBASE_WEB_APP_ID"), "social": os.Getenv("LOOPS_SOCIAL")}}
+	s := service{remote: newRemote(c.project), hub: newHub(c.project, false), ai: deployedAssistant(), identity: c.identity, db: c, client: map[string]string{"projectId": c.project, "apiKey": c.webKey, "appId": os.Getenv("FIREBASE_WEB_APP_ID"), "social": os.Getenv("LOOPS_SOCIAL")}}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"

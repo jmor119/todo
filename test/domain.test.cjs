@@ -62,3 +62,13 @@ test('weekday repeats skip weekends and preserve selected space',()=>{
  assert.equal(data.items[0].space,space);
  assert.equal(data.items[0].list,'ready');
 });
+test('speech commands only propose an exact match inside the current space',()=>{
+ const d=D.blank(),a=D.space(d,'Home'),b=D.space(d,'Work');
+ const note=space=>D.decide(d,D.capture(d,'Order milk').id,{title:'Order milk',list:'ready',space});
+ const first=note(a);note(b);
+ assert.deepEqual(D.command(d,a,'Start order milk.'),{action:'Start',id:first.id});
+ assert.equal(first.list,'ready');
+ assert.deepEqual(D.command(d,'','Start order milk'),{capture:'Start order milk'});
+ assert.deepEqual(D.command(d,b,'Complete order'),{capture:'Complete order'});
+ assert.deepEqual(D.command(d,a,'Capture Check car'),{capture:'Check car'});
+});

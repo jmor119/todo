@@ -29,7 +29,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [ ] Confirm delivery and test both verification and reset links with an authorised mailbox.
 - [x] Implement private email subject capture, one-off iCalendar import and in-browser dictation with consent.
 - [x] Read assigned Go board tasks through a command-line importer, with scope, schema, pagination and duplicate tests using synthetic records.
-- [x] Implement six local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.
+- [x] Implement nine local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.
 - [x] S02. Implement Google and Microsoft web sign-in for configured environments. Check email fallback in a simulated browser.
 - [ ] S02, S33, S36. Register and test real social accounts, device-wide revocation, conflict resolution and verified deletion. Check delivered verification and recovery links.
 - [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
@@ -41,19 +41,21 @@ A check means implemented and verified at the level stated. Open items include r
 - [ ] S24–25, S31–32. Register OAuth clients, validate live consent flows, reconcile external edits, and implement background sync.
 - [ ] S31–32. Verify live site and workspace isolation, refresh, grant expiry and revocation against real providers.
 - [x] S34. Implement owner-managed encrypted OpenAI, Claude and Grok profiles, personal local Ollama, a daily attempt cap, request previews, next-action selection and draft clarification. Test with simulated responses.
-- [ ] S06, S34–35. Voice commands, vendor usage and spend reporting, live model tests and scoped MCP parity.
+- [x] S06. Save separate encrypted task recordings, review speech commands and request microphone permission on Android. Check audio isolation, type restrictions and confirmed command matching with synthetic data.
+- [x] S35. Implement a scoped remote MCP pilot, OAuth consent and revocation, six read tools and three opt-in writes. Test code replay, private scopes, request idempotency, team removal and revoked writes.
+- [ ] S34–35. Vendor usage and spend reporting, live model tests and broader MCP parity.
 - [ ] S38. Optional Tally draft and approved handoff.
 - [ ] S39. FierceSpeed product, support, legal, deletion and download pages in Chronological.
 
 ## Further product work
 
-- [ ] S04, S06, S10. Daily reminders, recording storage, command previews and mobile permissions.
+- [ ] S04, S06, S10. Daily reminders and on-device microphone, playback and permission checks.
 - [ ] S07–09. Split and merge, resume interrupted clarification, support files and source provenance controls.
 - [ ] S11–15. Correct dates with an audit trail, recurring calendar events, multi-step outcomes and duplicate-safe reminders.
 - [ ] S18–26. Bulk changes, review reminders, full-text history, time zones, recurring events and confirmed external writes.
 - [ ] S27–30. Add organisation-owned shared spaces, more roles, lifecycle operations and revocation tests across all integrated providers.
 - [ ] S31–33. Test live provider consent and incremental changes, inbox filters, expiry, reconnects, retries, merge UI and encrypted offline sync.
-- [ ] S34–35. Remote MCP with OAuth and compatibility tests in Claude, Grok and Copilot.
+- [ ] S34–35. Hosted OAuth and compatibility tests in Claude, Grok and Copilot. Confirm client registrations and long-term authorisation requirements.
 - [ ] S36–39. Native provider sign-in, export scope, deletion and retention, timesheet prompts and product site.
 - [ ] Confirm publication name, application IDs, domains and operating budget. Re-estimate release stages after pilot feedback.
 
@@ -84,7 +86,7 @@ A check means implemented and verified at the level stated. Open items include r
 | --- | --- |
 | Web build and loopback HTTP | Built from an asset allowlist. Root returned HTTP 200 |
 | Previous package baseline | Web build `4472932755f1ce06`. All ten assets matched the local HTTP responses, Windows folder and signed debug APK. Local distribution checksums are in `outputs/SHA256SUMS.txt` |
-| Node | 25 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
+| Node | 26 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
 | Playwright | Six cases passed across desktop and phone on GitHub Actions. Local worker creation returned EPERM. Sign-in and registration screens also checked in Chrome |
 | Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. Interactive launch remains unverified |
 | Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |

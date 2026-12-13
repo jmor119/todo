@@ -5,6 +5,7 @@ const files = [
   'index.html',
   'app.js',
   'workspace.js',
+  'audio.js',
   'connections.js',
   'return.html',
   'return.js',

@@ -45,6 +45,8 @@
           tenant,
           label: user.email,
           version: () => version,
+          consent: (body) => request('consent', body ? 'POST' : 'GET', body, tenant),
+          memo: (body) => request('memo', 'POST', body, tenant),
           connections: (body) => request('connections', body ? 'POST' : 'GET', body, tenant),
           team: (body) => request('team', body ? 'POST' : 'GET', body, tenant),
           ai: (body) => request('ai', body ? 'POST' : 'GET', body, tenant),

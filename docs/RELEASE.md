@@ -110,4 +110,21 @@ If a smoke check fails, pause promotions. From Firebase Hosting release history 
 
 Run `node tools/mcp.mjs` as a local stdio server from an MCP host. Supply `LOOPS_PROJECT`, a short-lived Firebase ID token through `LOOPS_ID_TOKEN`, and one exact space UUID or `unfiled` through `LOOPS_SPACE_ID`. Set `LOOPS_TENANT_ID` to the organisation ID from Settings to select an organisation. It defaults to `personal`. For development use a test account and a trusted credential provider. Never store tokens in committed client settings. Restart with a fresh token after expiry. The server sends requests to the selected deployed Firebase site and requires a working cloud account.
 
-It supports the [2025-06-18 stdio protocol](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) with `list_items`, `get_item` and `next_action`. Setting `LOOPS_WRITE=true` also exposes `capture`, `clarify` and `change_progress`. Restrict client tool approvals, especially writes. The local process reads the authorised snapshot for the chosen membership and filters before returning results. Scope enforcement for this pilot is in the trusted local process. The account token itself has access to the account. Hosted OAuth, server-enforced per-client scopes, full tool coverage and named-client compatibility tests remain outstanding.
+The [stdio protocol](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) exposes `list_items`, `get_item`, `next_action`, `search_items`, `agenda` and `list_projects`. Set `LOOPS_WRITE=true` to add `capture`, `clarify` and `change_progress`.
+
+### Hosted assistant pilot
+
+The hosted Go service implements a stateless [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) endpoint on `https://PROJECT_ID.web.app/mcp`. Use the canonical Hosting origin. A Cloud Run URL or custom domain will not match the resource identifier. It requires the deployment encryption key. This implementation uses pre-registered clients, [OAuth code flow with S256 PKCE](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization), exact return addresses and resource binding. It does not dynamically register clients. Confirm the provider supports the configured callback and authentication method before use.
+
+| Client ID | Registered return address |
+| --- | --- |
+| `loops-claude` | `https://claude.ai/api/mcp/auth_callback` |
+| `https://vscode.dev/oauth/client-metadata.json` | `http://127.0.0.1:33418/` |
+
+The client discovers the issuer via `/.well-known/oauth-protected-resource/mcp`. It requests `tasks.read` by default, or `tasks.read tasks.write` for changes. The user signs into the web app, selects one list and space, reviews the client and scope and approves or denies access. Unfiled is a distinct choice. Codes expire after 90 seconds and are single use. Access lasts up to 15 minutes subject to earlier Firebase token expiry, account disablement, loss of membership or revocation. There are no refresh tokens. Reauthorise explicitly to continue. Review and revoke from Settings → Connected assistants. Signing out of the web app alone does not revoke the separately approved client session.
+
+The hosted pilot advertises six read tools and three opt-in writes. Its `next_action` requires a time zone such as `Pacific/Auckland`. Its `capture` requires an idempotent UUID. Complete recurring actions in the UI. API tests use a simulated OAuth client and synthetic actors. Verify the deployed discovery, consent, denial, tool list, cross-space denial, retries, expiry and revocation with each actual client. No live Claude, Grok or Copilot compatibility has been established. Add a Grok callback only after confirming the exact supported client registration.
+
+### Voice notes
+
+In a compatible browser open a task → Private voice note. Record up to 30 seconds or 192 KiB. Listen, then explicitly save to a separate encrypted record. Clips are excluded from task exports, sharing and the MCP tools. The currently saved clip can be erased in task details. Backups and deleted-list orphan cleanup need a retention process before public rollout. Dictation and voice commands use the browser's speech recognition service after permission. Provider handling can differ by device. Android requests audio capture only for the trusted packaged origin. Test hardware consent, cancellation and backgrounding before store release.
