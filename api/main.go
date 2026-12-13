@@ -395,7 +395,11 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	timeout := 20 * time.Second
+	if r.URL.Path == "/api/v1/ai" && s.ai != nil && s.ai.local {
+		timeout = 130 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	actor, e := s.identity(ctx, token)
 	if e != nil || !uidPattern.MatchString(actor.UID) || actor.Email == "" {

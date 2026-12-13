@@ -49,7 +49,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S06. Save separate encrypted task recordings, review speech commands and request microphone permission on Android. Check audio isolation, type restrictions and confirmed command matching with synthetic data.
 - [x] S35. Implement a scoped remote MCP pilot, OAuth consent and revocation, six read tools and three opt-in writes. Test code replay, private scopes, request idempotency, team removal and revoked writes.
 - [x] S35. Pair a desktop stdio host through browser consent. Use real test Firebase sign-in with an isolated loopback Go server, verify nine advertised tools, duplicate capture and revocation and remove the test account.
-- [ ] S34–35. Vendor usage and spend reporting, live model tests and broader MCP parity.
+- [x] S34. Check local Ollama with a synthetic list using `llama3.2:3b`. Validate suggestion, rank, cap rejection and unchanged list. Allow two minutes for local model loading.
+- [ ] S34–35. Vendor usage and spend reporting, live cloud model tests and broader MCP parity.
 - [x] S38. Optional Tally draft for completed tasks. Require actual minutes, produce a stable non-billable draft and leave submission to the user.
 - [ ] S38. Direct OAuth handoff to Tally, confirmation and reconciliation of accepted entries.
 - [ ] S39. FierceSpeed product, support, legal, deletion and download pages in Chronological.
@@ -95,13 +96,13 @@ A check means implemented and verified at the level stated. Open items include r
 | Check | Result |
 | --- | --- |
 | Web build and loopback HTTP | Built from an asset allowlist. Root returned HTTP 200 |
-| Local pilot | [Windows launcher source](windows/Program.cs) supports a separate local test profile with `--local`. Tested the loopback server and all 15 built assets with real Firebase authentication and a scripted MCP client. Windows user-interface launch still needs manual verification. |
+| Local pilot | [Windows launcher source](windows/Program.cs) supports a separate local test profile with `--local`. Tested the loopback server and all 15 built assets with real Firebase authentication and a scripted MCP client. The Windows process started but WebView2 reported access denied before loading the first asset in the restricted test session. Verify on a clean PC. |
 | Previous package baseline | Web build `4472932755f1ce06`. All ten assets matched the local HTTP responses, Windows folder and signed debug APK. Local distribution checksums are in `outputs/SHA256SUMS.txt` |
 | Node | 36 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
 | Playwright | Eight cases passed across desktop and phone on GitHub Actions. Local worker creation returned EPERM. Sign-in and registration screens also checked in Chrome |
-| Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. Interactive launch remains unverified |
-| Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |
-| API | Go vet, API tests, GitHub race checks and container build passed. The built sign-in form opened a temporary verified Firebase account against the development API. Unrelated organisation access returned 403. After disabling that user the API returned 401. Removed the test account |
+| Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. WebView2 failed to initialise in the local restricted session |
+| Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. The downloaded CI debug APK for revision `03f05d95` also passed v2 verification. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |
+| API | Go vet, API tests, GitHub race checks and container build passed. Two temporary Firebase test identities exercised the local API. Verified denial before joining, separate private data, single-use codes, stale-save rejection, delegation acceptance, access removal and rejection of a disabled account. Removed both test users |
 | Account email | Resend accepted SMTP authentication. Both Firebase projects use the branded relay. Both GitHub environments contain the mail secret. The gcloud run verified both Secret Manager values. Verification email and password reset delivery tests remain open |
-| OAuth and AI | Simulated API tests cover consent state, credential isolation, Google and Microsoft calendar deduplication, Jira queries, Go assignment, request caps and adverse model responses. No live provider tests or model charges |
+| OAuth and AI | Simulated API tests cover consent state, credential isolation, Google and Microsoft calendar deduplication, Jira queries, Go assignment, request caps and adverse model responses. Local Ollama passed a real request through the Go service. No live cloud model or connector tests |
 | Automation | Workflow syntax checked with actionlint. GitHub environments and Firebase Auth configured. Hosted data, web publishing and Play deployments pending |

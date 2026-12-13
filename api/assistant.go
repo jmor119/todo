@@ -335,6 +335,13 @@ func (a *assistant) ask(ctx context.Context, p, model, secret, purpose string, c
 			body["max_tokens"] = 256
 		}
 	}
+	if p == "local" {
+		if !a.local {
+			return nil, forbidden
+		}
+		body["response_format"] = obj{"type": "json_object"}
+		body["temperature"] = 0
+	}
 	body["messages"] = messages
 	raw, _ := json.Marshal(body)
 	req, e := http.NewRequestWithContext(ctx, "POST", routes[p], bytes.NewReader(raw))
@@ -348,7 +355,13 @@ func (a *assistant) ask(ctx context.Context, p, model, secret, purpose string, c
 	} else if p != "local" {
 		req.Header.Set("Authorization", "Bearer "+secret)
 	}
-	res, e := a.http.Do(req)
+	// A local model can take over a minute to load from disk. Only the fixed
+	// loopback endpoint gets this window. Cloud providers keep the short timeout.
+	outbound := *a.http
+	if p == "local" {
+		outbound.Timeout = 120 * time.Second
+	}
+	res, e := outbound.Do(req)
 	if e != nil {
 		return nil, unavailable
 	}

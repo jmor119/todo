@@ -43,7 +43,7 @@ If a space needs timesheets, turn on **Offer Tally drafts** in its settings. Cho
 
 ### Choose AI assistance
 
-Under **Settings → AI settings**, an individual or organisation owner can configure OpenAI, Claude and Grok separately. Enter the provider's model ID and key. For a personal list on the local server, Ollama can run without a cloud key. Choose the active model and set a daily request limit. Zero pauses AI. **Ask AI** on Today compares up to eight matching next actions. **Suggest a next action** in Clarify generates an editable draft. Both show the fields and destination before sending. Normal suggestions run without a model. See [provider setup](docs/RELEASE.md#model-access).
+Under **Settings → AI settings**, an individual or organisation owner can configure OpenAI, Claude and Grok separately. Enter the provider's model ID and key. For a personal list on the local server, Ollama can run without a cloud key. Start Ollama and choose an installed model such as `llama3.2:3b`. Local requests allow up to two minutes for loading. Choose the active model and set a daily request limit. Zero pauses AI. **Ask AI** on Today compares up to eight matching next actions. **Suggest a next action** in Clarify generates an editable draft. Both show the fields and destination before sending. Normal suggestions run without a model. See [provider setup](docs/RELEASE.md#model-access).
 
 ### Work through a list
 

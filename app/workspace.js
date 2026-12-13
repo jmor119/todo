@@ -297,7 +297,21 @@ window.LoopsWorkspace = function (ui) {
   }
   function suggest() {
     return run(async (store, ok) => {
-      const result = await store.ai(plan);
+      const button = sheet.querySelector('[type="submit"]');
+      if (button) {
+        button.disabled = true;
+        button.textContent =
+          ai.active === 'local' ? 'Waiting for Ollama · up to 2 minutes…' : 'Waiting for suggestion…';
+      }
+      let result;
+      try {
+        result = await store.ai(plan);
+      } finally {
+        if (button?.isConnected) {
+          button.disabled = false;
+          button.textContent = 'Send for suggestion';
+        }
+      }
       if (!ok() || plan.listVersion !== store.version()) return;
       const { data, scope } = ui.current;
       if (plan.action === 'rank') {

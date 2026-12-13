@@ -199,7 +199,7 @@ func startLocal() {
 		}
 		http.ServeFile(w, r, filepath.Join("../dist", file))
 	})
-	server := http.Server{Addr: "127.0.0.1:4173", Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 25 * time.Second, WriteTimeout: 30 * time.Second}
+	server := http.Server{Addr: "127.0.0.1:4173", Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 25 * time.Second, WriteTimeout: 140 * time.Second}
 	log.Println("Closing the Loops · Firebase test accounts · http://127.0.0.1:4173/")
 	log.Fatal(server.ListenAndServe())
 }

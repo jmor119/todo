@@ -14,7 +14,10 @@
         redirect: 'error',
         credentials: 'omit',
         headers,
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(25000)]),
+        signal: AbortSignal.any([
+          abort.signal,
+          AbortSignal.timeout(path === 'ai' && LoopsAuth.local ? 145000 : 25000),
+        ]),
         body: body ? JSON.stringify(body) : undefined,
       });
       if (abort.signal.aborted) throw Error('Session closed.');

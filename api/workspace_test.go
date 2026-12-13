@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -182,6 +183,16 @@ func TestProviderBoundaries(t *testing.T) {
 		a.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
 			if r.URL.String() != routes[provider] {
 				t.Fatal("wrong endpoint")
+			}
+			if provider == "local" {
+				info, hasDeadline := r.Context().Deadline()
+				if !hasDeadline || time.Until(info) < time.Minute {
+					t.Fatal("no local cold-start allowance")
+				}
+				var payload obj
+				if json.NewDecoder(r.Body).Decode(&payload) != nil || payload["temperature"] != float64(0) || payload["response_format"] == nil {
+					t.Fatal("missing local response constraints")
+				}
 			}
 			if provider == "local" && r.Header.Get("Authorization") != "" {
 				t.Fatal("credential passed to local endpoint")
