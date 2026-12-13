@@ -27,6 +27,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm test
+      - run: python3 -m unittest discover -s test -p 'test_*.py'
       - run: python3 tools/provision.py test && python3 tools/provision.py production
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:ui

@@ -22,7 +22,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Register test and production Firebase web clients. Enforce the password policy and email privacy, disable anonymous sign-in and set branded account email sender names.
 - [x] Isolate personal and organisation lists by verified identity and current membership. Include organisation creation, owner management, single-use invitations, joining and removal.
 - [x] Prepare the project-scoped Resend SMTP configuration helper and test it with synthetic credentials.
-- [ ] Obtain the approved sending key through a secure channel, activate the relay and verify delivery and recovery links in test and production.
+- [x] Add a gcloud and GitHub CLI mail setup command and five automated tests for permissions, source isolation, idempotency, key validation and collision handling.
+- [ ] Complete live provisioning from an authorised gcloud terminal. Verify GitHub secret metadata, both Secret Manager versions, Firebase relay settings and email delivery.
 - [x] Implement private email subject capture, one-off iCalendar import and in-browser dictation with consent.
 - [x] Read assigned Go board tasks through a command-line importer, with scope, schema, pagination and duplicate tests using synthetic records.
 - [x] Implement six local stdio MCP tools, default read-only access, one-space filtering and explicit opt-in writes. Check isolation with simulated API responses.

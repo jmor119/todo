@@ -1,4 +1,4 @@
-// Configure Firebase Authentication email only. Never store the SMTP secret in CI.
+// Configure Firebase Authentication email. Accept private inputs through stdin only.
 import { readFile } from 'node:fs/promises';
 import { sign } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -40,6 +40,10 @@ async function adminClient(project) {
   if (!auth.ok) throw Error();
   const { access_token } = await auth.json();
   if (!access_token) throw Error();
+  return mailClient(project, access_token);
+}
+function mailClient(project, access_token) {
+  if (!approved.includes(project) || !access_token || /\s/.test(access_token)) throw Error();
   return async (mask, changes) => {
     const url = 'https://identitytoolkit.googleapis.com/v2/projects/' + project + '/config';
     const reply = await fetch(mask ? url + '?updateMask=' + mask.join(',') : url, {
@@ -104,9 +108,15 @@ export async function applyMail(project, mode, secret, api) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const [project, mode, ...rest] = process.argv.slice(2);
-    if (rest.length || (mode === '--smtp' && process.stdin.isTTY)) throw Error();
-    const password = mode === '--smtp' ? (await text(process.stdin)).trim() : '';
-    console.log(await applyMail(project, mode, password));
+    if (rest.length || (['--smtp', '--gcloud-smtp'].includes(mode) && process.stdin.isTTY)) throw Error();
+    if (mode === '--gcloud-smtp') {
+      const { accessToken, key } = JSON.parse(await text(process.stdin));
+      const result = await applyMail(project, '--smtp', key, mailClient(project, accessToken));
+      console.log(result.relay);
+    } else {
+      const password = mode === '--smtp' ? (await text(process.stdin)).trim() : '';
+      console.log(await applyMail(project, mode, password));
+    }
   } catch {
     console.error(
       'Email configuration could not be verified. Check the project, permissions and secret source.',
