@@ -213,7 +213,7 @@
   }
   function meta(i) {
     const fields = [spaceTag(i.space)];
-    if (i.source) fields.push(esc(i.source));
+    if (i.source && !i.hideSource) fields.push(esc(i.source));
     if (i.draft && i.list === 'inbox') fields.push('Decision in progress');
     if (i.series) fields.push('Repeating appointment');
     if (i.reviewVisibility) fields.push('Private · review visibility');
@@ -299,6 +299,50 @@
     availability: () => availability(),
   });
   let prompted = '';
+  let claiming = false;
+  async function remind() {
+    if (!store || !data || saving || claiming || sheet.open) return;
+    const active = store;
+    const due = D.reminders(data);
+    const notify =
+      document.hidden && window.Notification?.permission === 'granted' && navigator.serviceWorker;
+    if (!due.length || (document.hidden && !notify)) return;
+    const next = structuredClone(data);
+    for (const i of D.reminders(next)) i.alerted = i.date + 'T' + i.time;
+    next.revision++;
+    claiming = true;
+    saving = true;
+    try {
+      // Only a confirmed compare-and-set winner may deliver this occurrence.
+      await active.save(next);
+      if (active !== store) return;
+      data = next;
+      if (notify) {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (active === store && registration)
+          await registration.showNotification('Closing the Loops', {
+            body: 'A scheduled item is coming up. Open your calendar.',
+            tag: 'loops-calendar',
+          });
+      } else if (!sheet.open)
+        modal(
+          'reminder',
+          'Coming up',
+          '<p>' +
+            due.length +
+            ' scheduled item' +
+            (due.length === 1 ? '' : 's') +
+            ' coming up in this list.</p>' +
+            act('checkIn', 'Open calendar', 'calendar', 'primary', 'calendar'),
+          '',
+        );
+    } catch (e) {
+      if (active === store && e.stale) flash('Newer list available. Refresh to receive reminders.');
+    } finally {
+      claiming = false;
+      if (active === store) saving = false;
+    }
+  }
   function dailyReminder() {
     if (!store || !data || saving || sheet.open || document.hidden || !data.settings.daily) return;
     const key = store.tenant + ':' + today();
@@ -806,6 +850,7 @@
     document.documentElement.scrollTop = 0;
   }
   function close() {
+    supportSequence++;
     if (sheet.querySelector('[data-mode=consent]')) pendingConsent = null;
     if (voice) {
       voice.abort();
@@ -865,6 +910,74 @@
       source,
     );
   }
+  let supportSequence = 0;
+  async function support(i) {
+    const current = store,
+      seq = ++supportSequence;
+    const saved = await current.memo({ attachment: true, action: 'load', id: i.id });
+    if (current !== store || seq !== supportSequence) return;
+    modal(
+      'support',
+      'Private support file',
+      '<p>One PDF, plain text, Markdown, PNG or JPEG up to 192 KiB. Saved separately from the list. Excluded from sharing, AI, MCP and JSON exports.</p>' +
+        (saved.content
+          ? '<div class="stat"><strong>' +
+            esc(saved.filename) +
+            '</strong>' +
+            act('saveFileAs', 'Download') +
+            act('removeFile', 'Remove file', '', 'danger link', i.id) +
+            '</div>'
+          : '') +
+        '<label>Choose a file<input type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg" name="supportFile" required></label>',
+      saved.content ? 'Replace file' : 'Save file',
+      i.id,
+    );
+    const form = $('#editor');
+    form.dataset.version = saved.version || '';
+    form.querySelector('[data-action=saveFileAs]')?.addEventListener('click', () => {
+      const bytes = Uint8Array.from(atob(saved.content), (c) => c.charCodeAt(0));
+      const a = document.createElement('a');
+      a.download = saved.filename;
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    });
+  }
+  async function persistFile(form, id, erase) {
+    const current = store;
+    const payload = {
+      attachment: true,
+      action: erase ? 'erase' : 'record',
+      id,
+      version: form.dataset.version,
+    };
+    if (!erase) {
+      const file = form.elements.supportFile.files[0];
+      if (!file || file.size === 0 || file.size > 192 * 1024)
+        throw Error('Choose a non-empty file of 192 KiB or less.');
+      const ext = file.name.toLowerCase().split('.').pop();
+      payload.format = new Map([
+        ['pdf', 'application/pdf'],
+        ['jpg', 'image/jpeg'],
+        ['jpeg', 'image/jpeg'],
+        ['txt', 'text/plain'],
+        ['md', 'text/plain'],
+        ['png', 'image/png'],
+      ]).get(ext);
+      if (!payload.format) throw Error('Choose a supported file type.');
+      payload.filename = file.name;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let raw = '';
+      for (let n = 0; n < bytes.length; n += 4096) raw += String.fromCharCode(...bytes.subarray(n, n + 4096));
+      payload.content = btoa(raw);
+    }
+    if (current !== store || !form.isConnected) return;
+    await current.memo(payload);
+    if (current === store && form.isConnected) {
+      close();
+      flash(erase ? 'Support file removed.' : 'Support file saved privately.');
+    }
+  }
   function detail(i) {
     const history = i.history
       .slice()
@@ -895,7 +1008,9 @@
  ${i.list === 'done' ? act('correct', 'Correct finish time', '', 'link', i.id) : ''}
  ${workspace.options(i)}
  ${i.list === 'done' && space(i.space)?.timesheets === true ? act('tally', 'Prepare Tally draft', 'waiting', 'link', i.id) : ''}
- ${act('memo', 'Private voice note', 'mic', 'link', i.id)}
+ ${act('memo', 'Private voice note', 'mic', 'link', i.id)}${act('support', 'Support file', '', 'link', i.id)}
+ ${i.source || i.external ? act('provenance', 'Source and space links', '', 'link', i.id) : ''}
+ ${i.series && i.list === 'event' ? act('series', 'Edit series', '', 'link', i.id) : ''}
  <details><summary>History · ${i.history.length}</summary>${history}</details>
  ${i.list !== 'trash' ? act('discard', 'Move to Trash', 'trash', 'danger link bottom-action', i.id) : ''}`,
       '',
@@ -1025,6 +1140,12 @@
         '</div>' +
         field('Minutes available now', 'minutes', s.minutes, 'type="number" min="1" max="1440" required') +
         field('Minutes before appointments', 'buffer', s.buffer, 'type="number" min="0" max="120" required') +
+        '<label class="check"><input type="checkbox" name="alerts" ' +
+        (s.alerts ? 'checked' : '') +
+        '>Remind me 10 minutes before scheduled items while signed in</label>' +
+        (window.Notification && navigator.serviceWorker
+          ? act('permission', 'Allow background tab notifications', '', 'link')
+          : '') +
         field('Daily check-in · while the app is open', 'daily', s.daily || '', 'type="time"') +
         '<small>Leave blank to turn off the daily prompt. No task details appear outside the app.</small>' +
         '<small>All scheduled commitments count, even when the current space hides them.</small>',
@@ -1092,6 +1213,22 @@
     const v = Object.fromEntries(new FormData(f)),
       k = f.dataset.id,
       mode = f.dataset.mode;
+    if (mode === 'support') return persistFile(f, k, false);
+    if (mode === 'provenance')
+      return commit((d) => {
+        const i = d.items.find((x) => x.id === k);
+        i.also = new FormData(f).getAll('additional').filter((x) => x !== i.space);
+        i.hideSource = !!v.hideSource;
+        i.detached = !!v.detached;
+        i.history.push({
+          action: i.detached ? 'Detached from source updates' : 'Updated source preferences',
+          at: new Date().toISOString(),
+        });
+      }, 'Source preferences saved.');
+    if (mode === 'series')
+      return commit((d) => {
+        D.changeSeries(d, k, v, combined || []);
+      }, 'Series updated.');
     if (mode === 'consent') return authorise('allow', v.consentSpace);
     if (mode === 'split' || mode === 'merge') {
       const ids = mode === 'split' ? [k] : [k, ...new FormData(f).getAll('original')];
@@ -1269,6 +1406,7 @@
     }
   }
   function wipe() {
+    supportSequence++;
     audioNotes.clear();
     sources.clear();
     workspace.clear();
@@ -1498,9 +1636,13 @@
         ? act('invite', 'Invite member', 'plus') +
           act('members', 'Manage members', 'teams') +
           act('rename', 'Rename organisation')
-        : t.role === 'member'
-          ? act('leave', 'Leave organisation', '', 'danger link')
-          : '';
+        : t.role === 'coordinator'
+          ? act('invite', 'Invite member', 'plus') +
+            act('members', 'Manage invitations', 'teams') +
+            act('leave', 'Leave organisation', '', 'danger link')
+          : t.role === 'member'
+            ? act('leave', 'Leave organisation', '', 'danger link')
+            : '';
     return card(
       'Organisations',
       `<p>${esc(t.name)} · ${esc(t.role)}</p>${t.offer ? '<p>You have been offered ownership. This includes managing memberships, shared spaces and AI settings. Existing invitation codes will expire if you accept.</p><div class="inline">' + act('acceptOwner', 'Accept ownership') + act('declineOwner', 'Decline offer') + '</div>' : ''}<p>Your list in each organisation is visible only to you.</p>${t.id === 'personal' ? '' : '<small>Organisation ID · ' + esc(t.id) + '</small>'}<div class="inline bottom-action">${owner}${act('create', 'Create organisation', 'teams')}${act('join', 'Join with code')}</div>`,
@@ -1533,16 +1675,21 @@
                 '<div class="between stat"><span>' +
                 esc(m.email) +
                 '</span>' +
-                (m.role === 'owner'
-                  ? 'Owner'
-                  : '<div class="inline">' +
-                    (result.successor === m.id
-                      ? act('cancelOwner', 'Withdraw offer')
-                      : result.successor
-                        ? ''
-                        : act('offerOwner', 'Offer ownership', '', '', m.id)) +
-                    act('remove', 'Remove', '', '', m.id) +
-                    '</div>') +
+                (!result.owner
+                  ? esc(m.role)
+                  : m.role === 'owner'
+                    ? 'Owner'
+                    : '<div class="inline">' +
+                      (result.successor === m.id
+                        ? act('cancelOwner', 'Withdraw offer')
+                        : result.successor
+                          ? ''
+                          : act('offerOwner', 'Offer ownership', '', '', m.id)) +
+                      (m.role === 'coordinator'
+                        ? act('demote', 'Remove coordinator role', '', '', m.id)
+                        : act('promote', 'Make coordinator', '', '', m.id)) +
+                      act('remove', 'Remove', '', '', m.id) +
+                      '</div>') +
                 '</div>',
             )
             .join('') +
@@ -1739,6 +1886,17 @@
           ),
           'Save name',
         );
+      case 'promote':
+      case 'demote':
+        if (
+          confirm(
+            action === 'promote'
+              ? 'Allow this person to manage invitations and view the roster? They cannot change roles, manage AI or see private work.'
+              : 'Withdraw coordinator access? Existing invitations will remain valid.',
+          )
+        )
+          return manage(action, { member: k });
+        return;
       case 'cancelInvite':
         if (confirm('Invalidate this invitation code?')) return manage(action, { code: k });
         return;
@@ -1860,6 +2018,80 @@
         return commit((d) => {
           delete d.items.find((i) => i.id === k).reviewVisibility;
         }, 'Kept private.');
+      case 'permission': {
+        const access = await Notification.requestPermission();
+        return flash(
+          access === 'granted'
+            ? 'Background tab alerts allowed. Save your preferences.'
+            : 'Background tab alerts unavailable.',
+        );
+      }
+      case 'saveFileAs':
+        return;
+      case 'support':
+        return support(i);
+      case 'removeFile':
+        if (confirm('Remove this private support file?')) return persistFile($('#editor'), k, true);
+        return;
+      case 'provenance':
+        return modal(
+          'provenance',
+          'Source and space links',
+          '<p>' +
+            esc(i.source || 'Imported record') +
+            '</p><p>Primary space · ' +
+            esc(space(i.space)?.name || 'Unfiled') +
+            '</p><label class="check"><input type="checkbox" name="hideSource" ' +
+            (i.hideSource ? 'checked' : '') +
+            '>Hide source label on my lists</label>' +
+            '<label class="check"><input type="checkbox" name="detached" ' +
+            (i.detached ? 'checked' : '') +
+            '>Ignore future changes to this record</label><small>A private identifier stays on this item to prevent repeat imports. These choices do not change the external record.</small>' +
+            '<h3>Additional private spaces</h3>' +
+            data.spaces
+              .filter((s) => s.id !== i.space)
+              .map(
+                (s) =>
+                  '<label class="check"><input type="checkbox" name="additional" value="' +
+                  esc(s.id) +
+                  '" ' +
+                  (i.also?.includes(s.id) ? 'checked' : '') +
+                  '>' +
+                  esc(s.name) +
+                  '</label>',
+              )
+              .join(''),
+          'Save preferences',
+          i.id,
+        );
+      case 'series':
+        return modal(
+          'series',
+          'Edit appointment series',
+          pick(
+            'Apply to',
+            'range',
+            [
+              ['future', 'This and later appointments'],
+              ['all', 'All appointments'],
+            ],
+            'future',
+          ) +
+            pick(
+              'Change',
+              'change',
+              [
+                ['update', 'Update time and length'],
+                ['cancel', 'Move to Trash'],
+              ],
+              'update',
+            ) +
+            field('Start time', 'time', i.time, 'required type="time"') +
+            field('Minutes', 'minutes', i.minutes, 'required type="number" min="1" max="1440"') +
+            '<p>Any conflict stops the entire update. Individual titles and dates are preserved.</p>',
+          'Apply to series',
+          k,
+        );
       case 'memo':
         return audioNotes.open(i);
       case 'recordNote':
@@ -2120,7 +2352,7 @@
       }
       return openTenant(el.value);
     }
-    if (el.type === 'file') return fileInput(el).catch(error);
+    if (el.type === 'file' && el.name !== 'supportFile') return fileInput(el).catch(error);
     if (el.name === 'scope') {
       scope = el.value;
       if (scope) combined = null;
@@ -2183,6 +2415,7 @@
   document.addEventListener('visibilitychange', recheck);
   setInterval(checkExpiry, 10000);
   setInterval(dailyReminder, 30000);
+  setInterval(remind, 30000);
   setInterval(() => {
     if (data && page === 'today' && !sheet.open && !saving && !main.contains(document.activeElement))
       render();

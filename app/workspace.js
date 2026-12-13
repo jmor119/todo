@@ -155,6 +155,33 @@ window.LoopsWorkspace = function (ui) {
         );
       })
       .join('');
+    const meters = Object.entries(info.usage || {});
+    const missing = info.used - meters.reduce((n, [, v]) => n + v.calls, 0);
+    const cost = info.admin
+      ? meters
+          .map(
+            ([name, v]) =>
+              '<div class="stat"><b>' +
+              esc(name) +
+              '</b><small>' +
+              v.input +
+              ' input · ' +
+              v.output +
+              ' output tokens · ' +
+              v.calls +
+              ' responses</small><small>' +
+              (v.priced
+                ? 'Estimated US$' + Number(v.estimate).toFixed(6) + ' for ' + v.priced + ' priced responses'
+                : 'No rates supplied') +
+              '</small></div>',
+          )
+          .join('') +
+        (missing
+          ? hint(
+              missing + ' attempts without recorded token counts. Check provider invoices for actual costs.',
+            )
+          : '')
+      : '';
     const log = (info.log || [])
       .map(
         (v) =>
@@ -182,6 +209,7 @@ window.LoopsWorkspace = function (ui) {
         ' of ' +
         info.limit +
         '</strong> requests today · resets at midnight UTC</div>' +
+        cost +
         rows +
         (log ? '<details><summary>Recent activity</summary>' + log + '</details>' : '') +
         hint(
@@ -219,6 +247,23 @@ window.LoopsWorkspace = function (ui) {
         ) +
         hint(
           'Set the limit to zero to pause requests. Saving selects this model for the current account or organisation.',
+        ) +
+        (p === 'local'
+          ? ''
+          : field(
+              'Input USD per million tokens',
+              'inputRate',
+              ai.rates?.[p]?.input ?? '',
+              'type="number" min="0" max="100000" step="any"',
+            ) +
+            field(
+              'Output USD per million tokens',
+              'outputRate',
+              ai.rates?.[p]?.output ?? '',
+              'type="number" min="0" max="100000" step="any"',
+            )) +
+        hint(
+          'Enter both optional prices for an estimate. Cached tokens, discounts and extra charges can change your invoice.',
         ),
       'Save and activate',
       p,
@@ -436,6 +481,9 @@ window.LoopsWorkspace = function (ui) {
               '<small> · ' +
               room.people.length +
               ' members</small></span>' +
+              (room.template && room.people.includes(board.me) && room.people.length > 1
+                ? btn('intake', 'Use template', room.id)
+                : '') +
               (board.owner ? btn('room', 'Manage space', room.id) : '') +
               '</div>',
           )
@@ -622,6 +670,22 @@ window.LoopsWorkspace = function (ui) {
         return compose(action, id, action === 'request' ? typed : '');
       });
     }
+    if (action === 'intake') {
+      const room = board.rooms.find((r) => r.id === id);
+      return modal(
+        'ws-intake',
+        'Team intake · ' + room.name,
+        hint('This posts a shared update to members of this space. Private imports never enter this rule.') +
+          '<blockquote>' +
+          esc(room.template) +
+          ' · ' +
+          esc(room.category) +
+          '</blockquote>' +
+          field('Public wording', 'title', '', 'required maxlength="240"'),
+        'Review post',
+        id,
+      );
+    }
     if (action === 'room') {
       const room = board.rooms.find((r) => r.id === id);
       const members = board.members
@@ -644,6 +708,12 @@ window.LoopsWorkspace = function (ui) {
             'You remain a member. Only checked members can receive new updates here. Removing a member withdraws their earlier access and their posts here. Adding someone never exposes past posts.',
           ) +
           members +
+          '<h3>Optional team intake rule</h3>' +
+          hint(
+            'Use {title} once. Example — Ticket {title}. On confirmed intake the team board applies the template, assigns the category and routes to this space. Leave blank to disable.',
+          ) +
+          field('Approved title template', 'template', room?.template || '', 'maxlength="60"') +
+          field('Automatic category', 'category', room?.category || '', 'maxlength="60"') +
           (id ? inline(btn('close-room', 'Close this space', id, 'danger link')) : ''),
         'Save shared space',
         id,
@@ -712,8 +782,37 @@ window.LoopsWorkspace = function (ui) {
       const extras = titles.slice(1).map((title) => ({ id: crypto.randomUUID().replaceAll('-', ''), title }));
       return previewTeam('share', { to: v.to, label: v.label, title: titles[0], extras });
     }
+    if (mode === 'ws-intake') {
+      const room = board.rooms.find((r) => r.id === id);
+      draft = { id: crypto.randomUUID().replaceAll('-', ''), to: 'space:' + id, title: v.title.trim() };
+      return modal(
+        'ws-route',
+        'Recipient preview',
+        hint(
+          'To ' +
+            esc(
+              room.people
+                .filter((k) => k !== board.me)
+                .map(memberName)
+                .join(', '),
+            ),
+        ) +
+          '<blockquote>' +
+          esc(room.template.replace('{title}', () => draft.title)) +
+          '</blockquote><small>' +
+          esc(room.category) +
+          '</small>',
+        'Post to shared space',
+      );
+    }
+    if (mode === 'ws-route') return teamAction('intakePost', draft.id, draft);
     if (mode === 'ws-room')
-      return teamAction('room', id, { title: v.title, people: new FormData(f).getAll('recipient') });
+      return teamAction('room', id, {
+        title: v.title,
+        template: v.template.trim(),
+        category: v.category.trim(),
+        people: new FormData(f).getAll('recipient'),
+      });
     if (mode === 'ws-close-room') return teamAction('closeRoom', id);
     if (mode === 'ws-config') {
       f.elements.apiKey && (f.elements.apiKey.value = '');
@@ -722,6 +821,8 @@ window.LoopsWorkspace = function (ui) {
         provider: id,
         model: v.model.trim(),
         limit: Number(v.limit),
+        inputRate: v.inputRate ? Number(v.inputRate) : null,
+        outputRate: v.outputRate ? Number(v.outputRate) : null,
         key: v.apiKey?.trim() || '',
       });
     }

@@ -41,12 +41,13 @@ type invitation struct {
 	Until int64
 }
 type group struct {
-	ID          string
-	Name        string
-	Owner       string
-	Successor   string `json:",omitempty"`
-	Members     map[string]member
-	Invitations map[string]invitation
+	ID           string
+	Name         string
+	Owner        string
+	Successor    string `json:",omitempty"`
+	Members      map[string]member
+	Invitations  map[string]invitation
+	Coordinators map[string]bool `json:",omitempty"`
 }
 type summary struct {
 	ID    string `json:"id"`
@@ -83,6 +84,9 @@ func newID() string {
 func hash(s string) string { v := sha256.Sum256([]byte(s)); return hex.EncodeToString(v[:]) }
 func (g group) describe(uid string) summary {
 	role := "member"
+	if g.Coordinators[uid] {
+		role = "coordinator"
+	}
 	if uid == g.Owner {
 		role = "owner"
 	}
@@ -166,6 +170,10 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 		_, memberOfGroup := g.Members[actor.UID]
 		switch req.Action {
 		case "join":
+		case "invite", "members", "cancelInvite":
+			if !memberOfGroup || g.Owner != actor.UID && !g.Coordinators[actor.UID] {
+				return nil, forbidden
+			}
 		case "leave":
 			if !memberOfGroup || g.Owner == actor.UID {
 				return nil, forbidden
@@ -180,6 +188,18 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 			}
 		}
 		switch req.Action {
+		case "promote", "demote":
+			if _, ok := g.Members[req.Member]; !ok || req.Member == g.Owner {
+				return nil, forbidden
+			}
+			if g.Coordinators == nil {
+				g.Coordinators = map[string]bool{}
+			}
+			if req.Action == "promote" {
+				g.Coordinators[req.Member] = true
+			} else {
+				delete(g.Coordinators, req.Member)
+			}
 		case "rename":
 			if !validText(req.Name, 100) {
 				return nil, invalid
@@ -202,9 +222,11 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 			g.Successor = ""
 		case "acceptOwner":
 			g.Owner, g.Successor = actor.UID, ""
+			delete(g.Coordinators, actor.UID)
 			g.Invitations = map[string]invitation{}
 		case "leave":
 			delete(g.Members, actor.UID)
+			delete(g.Coordinators, actor.UID)
 			if g.Successor == actor.UID {
 				g.Successor = ""
 			}
@@ -251,12 +273,13 @@ func (s service) manage(ctx context.Context, actor principal, r *http.Request) (
 					invites = append(invites, obj{"id": id, "email": pending.Email, "until": pending.Until})
 				}
 			}
-			return obj{"members": members, "invitations": invites, "successor": g.Successor}, nil
+			return obj{"members": members, "invitations": invites, "successor": g.Successor, "owner": actor.UID == g.Owner}, nil
 		case "remove":
 			if _, ok := g.Members[req.Member]; !ok || req.Member == g.Owner {
 				return nil, forbidden
 			}
 			delete(g.Members, req.Member)
+			delete(g.Coordinators, req.Member)
 			if g.Successor == req.Member {
 				g.Successor = ""
 			}

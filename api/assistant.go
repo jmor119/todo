@@ -81,8 +81,25 @@ func (a *assistant) open(path, value string) (string, error) {
 	return string(key), nil
 }
 
-type provider struct{ Model, Box string }
+type provider struct {
+	Model, Box            string
+	InputRate, OutputRate *float64
+}
+type metering struct {
+	Calls    int     `json:"calls"`
+	Input    int     `json:"input"`
+	Output   int     `json:"output"`
+	Priced   int     `json:"priced"`
+	Estimate float64 `json:"estimate"`
+}
+type counts struct {
+	Input      *int `json:"input_tokens"`
+	Output     *int `json:"output_tokens"`
+	Prompt     *int `json:"prompt_tokens"`
+	Completion *int `json:"completion_tokens"`
+}
 type aiSettings struct {
+	Usage       map[string]metering
 	Profiles    map[string]provider
 	Active      string
 	Limit, Used int
@@ -90,6 +107,7 @@ type aiSettings struct {
 	Log         []obj
 }
 type aiRequest struct {
+	InputRate, OutputRate                                     *float64
 	Action, Provider, Model, Key, Version, ListVersion, Scope string
 	Limit                                                     int
 	IDs                                                       []string
@@ -137,6 +155,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 	if settings.Day != now.Format("2006-01-02") {
 		settings.Day = now.Format("2006-01-02")
 		settings.Used = 0
+		settings.Usage = nil
 	}
 	status := func() obj {
 		profiles := map[string]string{}
@@ -146,6 +165,12 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 		out := obj{"admin": admin, "local": s.ai.local && admin && tenant == "personal", "active": settings.Active, "models": profiles, "limit": settings.Limit, "used": settings.Used, "version": row.Version}
 		if admin {
 			out["log"] = settings.Log
+			out["usage"] = settings.Usage
+			rates := obj{}
+			for k, v := range settings.Profiles {
+				rates[k] = obj{"input": v.InputRate, "output": v.OutputRate}
+			}
+			out["rates"] = rates
 		}
 		return out
 	}
@@ -211,6 +236,10 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 			} else if prev.Box == "" {
 				return nil, invalid
 			}
+			if (q.InputRate == nil) != (q.OutputRate == nil) || q.InputRate != nil && (*q.InputRate < 0 || *q.OutputRate < 0 || *q.InputRate > 100000 || *q.OutputRate > 100000) {
+				return nil, invalid
+			}
+			prev.InputRate, prev.OutputRate = q.InputRate, q.OutputRate
 			prev.Model = q.Model
 			settings.Profiles[p] = prev
 			settings.Active = p
@@ -300,9 +329,35 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 	if e != nil {
 		return nil, e
 	}
-	fresh, _, e := s.scope(ctx, actor, tenant)
+	fresh, check, e := s.scope(ctx, actor, tenant)
 	if e != nil || fresh != path {
 		return nil, forbidden
+	}
+	if count, ok := answer["_usage"].(counts); ok {
+		delete(answer, "_usage")
+		if count.Input == nil {
+			count.Input = count.Prompt
+			count.Output = count.Completion
+		}
+		if count.Input != nil && count.Output != nil && *count.Input >= 0 && *count.Output >= 0 && *count.Input <= 1e8 && *count.Output <= 1e8 {
+			if settings.Usage == nil {
+				settings.Usage = map[string]metering{}
+			}
+			key := p + " / " + profile.Model
+			usage := settings.Usage[key]
+			usage.Calls++
+			usage.Input += *count.Input
+			usage.Output += *count.Output
+			if profile.InputRate != nil && profile.OutputRate != nil {
+				usage.Priced++
+				usage.Estimate += (float64(*count.Input)**profile.InputRate + float64(*count.Output)**profile.OutputRate) / 1e6
+			}
+			settings.Usage[key] = usage
+			raw, _ := json.Marshal(settings)
+			// Never overwrite a concurrent reservation or retry a paid request.
+			// Incomplete metering remains visible as a gap against Used.
+			_, _ = s.db.save(ctx, ref, list{raw, row.Version}, check)
+		}
 	}
 	current, e := s.db.read(ctx, path)
 	if e != nil {
@@ -374,6 +429,7 @@ func (a *assistant) ask(ctx context.Context, p, model, secret, purpose string, c
 		return nil, unavailable
 	}
 	var result struct {
+		Usage   counts
 		Choices []struct{ Message struct{ Content string } }
 		Content []struct{ Text string }
 	}
@@ -401,11 +457,11 @@ func (a *assistant) ask(ctx context.Context, p, model, secret, purpose string, c
 		if reason == "" {
 			reason = "Fits your current filters"
 		}
-		return obj{"id": choices[reply.Choice-1].ID, "reason": reason}, nil
+		return obj{"id": choices[reply.Choice-1].ID, "reason": reason, "_usage": result.Usage}, nil
 	}
 	suggestion := strings.TrimSpace(reply.Suggestion)
 	if suggestion == "" || utf8.RuneCountInString(suggestion) > 240 || strings.ContainsAny(suggestion, "\r\n") || secret != "" && strings.Contains(suggestion, secret) {
 		return nil, unavailable
 	}
-	return obj{"suggestion": suggestion}, nil
+	return obj{"suggestion": suggestion, "_usage": result.Usage}, nil
 }

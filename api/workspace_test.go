@@ -126,7 +126,7 @@ func TestDelegation(t *testing.T) {
 }
 func TestAISecretsScopeVersionBudget(t *testing.T) {
 	p := newPilot(t)
-	conf := obj{"action": "configure", "provider": "openai", "model": "model-1", "limit": 1, "key": "sample-test-credential"}
+	conf := obj{"action": "configure", "provider": "openai", "model": "model-1", "inputRate": 2, "outputRate": 10, "limit": 1, "key": "sample-test-credential"}
 	p.call("bob", "ai", conf, 403)
 	p.call("guest", "ai", nil, 403)
 	info := p.call("owner", "ai", conf, 200)
@@ -153,7 +153,7 @@ func TestAISecretsScopeVersionBudget(t *testing.T) {
 		if !bytes.Contains(body, []byte("Choose me")) || bytes.Contains(body, []byte("private")) || r.Header.Get("Authorization") != "Bearer sample-test-credential" || r.URL.String() != routes["openai"] {
 			t.Fatal("unsafe AI request")
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"{\"choice\":1,\"reason\":\"quick\"}"}}]}`))}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"usage":{"prompt_tokens":50,"completion_tokens":10},"choices":[{"message":{"content":"{\"choice\":1,\"reason\":\"quick\"}"}}]}`))}, nil
 	})
 	q := obj{"version": info["version"], "action": "rank", "ids": []string{"a"}, "listVersion": list["version"], "scope": "red"}
 	p.call("bob", "ai", q, 400)
@@ -164,7 +164,11 @@ func TestAISecretsScopeVersionBudget(t *testing.T) {
 	}
 	p.call("bob", "ai", q, 409)
 	fresh := p.call("bob", "ai", nil, 200)
-	if fresh["log"] != nil || fresh["admin"].(bool) {
+	cost := p.call("owner", "ai", nil, 200)["usage"].(obj)["openai / model-1"].(obj)
+	if cost["estimate"] != 0.0002 || cost["input"] != float64(50) {
+		t.Fatal("incorrect token costs")
+	}
+	if fresh["usage"] != nil || fresh["log"] != nil || fresh["admin"].(bool) {
 		t.Fatal("member got admin metadata")
 	}
 	q["version"] = fresh["version"]
@@ -326,4 +330,61 @@ func TestOrganisationLifecycle(t *testing.T) {
 	action("owner", "leave", obj{}, 200)
 	p.call("owner", "list", nil, 403)
 	p.call("owner", "team", nil, 403)
+}
+func TestPrivateSupportFile(t *testing.T) {
+	p := newPilot(t)
+	id := "a1234567-abcd-1234-8abc-123456789abc"
+	list := obj{"data": obj{"version": 1, "items": []obj{{"id": id}}, "projects": []string{}, "spaces": []string{}}}
+	p.call("owner", "list", list, 200)
+	p.call("bob", "list", list, 200)
+	body := obj{"action": "record", "attachment": true, "filename": "notes.md", "id": id, "format": "text/plain", "content": base64.StdEncoding.EncodeToString([]byte("private notes"))}
+	saved := p.call("bob", "memo", body, 200)
+	p.call("bob", "memo", body, 409)
+	req := obj{"action": "load", "id": id, "attachment": true}
+	if p.call("bob", "memo", req, 200)["content"] != body["content"] {
+		t.Fatal("private file did not persist")
+	}
+	if p.call("owner", "memo", req, 200)["content"] != nil {
+		t.Fatal("owner read private file")
+	}
+	if p.call("bob", "memo", obj{"action": "load", "id": id}, 200)["audio"] != nil {
+		t.Fatal("file exposed as audio")
+	}
+	body["version"] = saved["version"]
+	for _, bad := range []string{"../notes.md", "danger.exe", "index.html", "photo.jpg"} {
+		body["filename"] = bad
+		p.call("bob", "memo", body, 400)
+	}
+	p.call("bob", "memo", obj{"action": "erase", "id": id, "attachment": true, "version": saved["version"]}, 200)
+	if p.call("bob", "memo", req, 200)["content"] != nil {
+		t.Fatal("file remains")
+	}
+}
+func TestRoutingAndCoordinatorBoundary(t *testing.T) {
+	p := newPilot(t)
+	p.join("eve")
+	tenants := func(who, action string, code int) {
+		p.call(who, "tenants", obj{"action": action, "tenant": p.tenant, "member": "bob", "email": "guest@example.test"}, code)
+	}
+	tenants("bob", "promote", 403)
+	tenants("owner", "promote", 200)
+	tenants("bob", "invite", 200)
+	tenants("bob", "members", 200)
+	tenants("bob", "remove", 403)
+	tenants("bob", "offerOwner", 403)
+	board := func(who string) obj { return p.call(who, "team", nil, 200) }
+	owner, bob := board("owner"), board("bob")
+	change := obj{"action": "room", "title": "Work", "template": "Issue {title}", "category": "Help", "people": []any{bob["me"]}, "version": owner["version"]}
+	p.call("bob", "team", change, 403)
+	p.call("owner", "team", change, 200)
+	room := board("bob")["rooms"].([]any)[0].(map[string]any)["id"].(string)
+	post := obj{"action": "intakePost", "title": "Billing", "to": "space:" + room, "label": "Ignore", "status": "Done", "id": newID(), "version": board("owner")["version"]}
+	p.call("eve", "team", post, 403)
+	p.call("bob", "team", post, 200)
+	got := board("owner")["items"].([]any)[0].(map[string]any)
+	if got["title"] != "Issue Billing" || got["label"] != "Help" || got["status"] != nil || len(board("eve")["items"].([]any)) > 0 {
+		t.Fatal("intake projection")
+	}
+	tenants("owner", "demote", 200)
+	tenants("bob", "members", 403)
 }

@@ -1,5 +1,9 @@
 # Closing the Loops · screen plan
 
+**S07–09 and S11–15.** Open a task → Support file → choose PDF, text or image → Save → Download or Remove. Open an imported item → Source and space links → hide its label, change additional spaces or ignore updates. Open an appointment → Edit series → choose future or all → change its schedule or cancel the series. Test overlapping updates, stale saves and restored Trash. Settings → Edit preferences → Remind me → optional background tab permission. Only the client that records the alert can deliver it.
+
+**S29, S30 and S34.** Manage members → Make coordinator → verify invitations work but editing roles fails. Team board → Manage space → approve a template and automatic category. Use template → Review post → confirm recipients. Change audience between preview and send and expect a conflict. AI settings → Edit → supply input and output prices. Check owner-only daily token estimates and unpriced responses.
+
 **S07–09, S13, S24 and S37 in the pilot.** Inbox → Clarify → Save for later → sign in again → Clarify. Split a note or merge notes with matching spaces. Verify the original captures in Reference. Calendar → Add appointment → Repeat appointment → Total appointments. Verify a conflicting occurrence blocks the full batch. Done → open task → Correct finish time → reason → History. Personal → Settings → Choose checklist → preview and select. Declining import leaves the original unchanged.
 
 **S04, S16, S17 and S38 in the pilot.** Settings → Edit preferences → Daily check-in while open. Weekly Review → Agendas → Add topic → Person or meeting → optional calendar date. Organisation → Next Actions or Waiting For → Review on team board. Complete one delegation and check both members see the single result in Done. Manage spaces → Edit → Offer Tally drafts → Done → Tally draft → supply minutes → review and copy. No automatic entry is sent.

@@ -160,3 +160,31 @@ test('regrouping notes cannot merge different private filing destinations', () =
   assert.equal(d.items.length, 2);
   assert.equal(one.list, 'inbox');
 });
+test('series edits are atomic and reminders deduplicate by start time', () => {
+  const d = D.blank(),
+    start = D.capture(d, 'Stand-up');
+  D.decide(d, start.id, { list: 'event', title: 'Stand-up', date: '2027-02-01', time: '09:00', minutes: 20 });
+  const batch = D.appointments(d, start, 'weekly', 3);
+  const conflict = D.capture(d, 'Appointment');
+  D.decide(d, conflict.id, {
+    list: 'event',
+    title: 'Appointment',
+    date: batch[2].date,
+    time: '10:00',
+    minutes: 10,
+  });
+  const options = { range: 'future', change: 'update', time: '10:00', minutes: '30' };
+  assert.throws(() => D.changeSeries(d, batch[1].id, options), /overlaps/);
+  assert.equal(d.items.find((i) => i.id === batch[1].id).time, '09:00');
+  D.changeSeries(d, batch[1].id, { ...options, time: '09:30' });
+  assert.equal(d.items.find((i) => i.id === batch[0].id).time, '09:00');
+  const now = new Date('2027-02-08T09:21');
+  assert.equal(D.reminders(d, now).length, 0);
+  d.settings.alerts = true;
+  const due = D.reminders(d, now);
+  assert.equal(due.length, 1);
+  due[0].alerted = due[0].date + 'T' + due[0].time;
+  assert.equal(D.reminders(d, now).length, 0);
+  D.changeSeries(d, batch[1].id, { range: 'all', change: 'cancel' });
+  assert.equal(d.items.filter((i) => i.list === 'trash').length, 3);
+});

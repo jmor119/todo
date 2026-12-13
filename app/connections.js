@@ -312,6 +312,7 @@ window.LoopsSources = function (ui) {
           const key = 'feed:' + row.key;
           const old = d.items.find((i) => i.external === key);
           if (old) {
+            if (old.detached) continue;
             old.also = [...new Set([...(old.also || []), ...page.spaces])].filter((k) => k !== old.space);
             continue;
           }

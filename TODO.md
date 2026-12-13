@@ -37,7 +37,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S29–30. Opt in to team requests, preview the recipient, file or dismiss a request privately and share an explicit title with optional fields. Verify rejoining does not restore earlier access.
 - [x] S27–30. Named shared spaces with explicit members, separate manual and import privacy prompts, and batch category updates with per-item titles. Verify changes to membership and atomic submission.
 - [x] S29–30. Rename the organisation, withdraw a pending invite, offer or decline ownership, transfer administration on acceptance and allow members to leave. Verify revoked access with Go tests.
-- [ ] S29–30. Additional roles, templates and approved team automation rules.
+- [x] S29–30. Owner-assigned invitation coordinators and approved title templates with automatic category and space routing for confirmed team intake.
 - [x] S16. Delegate on a private team board, accept or decline, propose and agree follow-up dates, reassign and track progress.
 - [x] S16. Surface incoming requests, accepted actions, waiting items, completions and due follow-ups from one team record in the main lists.
 - [ ] S16. Notification delivery and handling of overlapping grants.
@@ -50,7 +50,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S35. Implement a scoped remote MCP pilot, OAuth consent and revocation, six read tools and three opt-in writes. Test code replay, private scopes, request idempotency, team removal and revoked writes.
 - [x] S35. Pair a desktop stdio host through browser consent. Use real test Firebase sign-in with an isolated loopback Go server, verify nine advertised tools, duplicate capture and revocation and remove the test account.
 - [x] S34. Check local Ollama with a synthetic list using `llama3.2:3b`. Validate suggestion, rank, cap rejection and unchanged list. Allow two minutes for local model loading.
-- [ ] S34–35. Vendor usage and spend reporting, live cloud model tests and broader MCP parity.
+- [x] S34. Optional per-model prices, daily token totals and cost estimates with missing usage surfaced. Test token arithmetic and owner-only access.
+- [ ] S34–35. Live cloud vendor tests, invoice reconciliation and broader MCP parity.
 - [x] S38. Optional Tally draft for completed tasks. Require actual minutes, produce a stable non-billable draft and leave submission to the user.
 - [ ] S38. Direct OAuth handoff to Tally, confirmation and reconciliation of accepted entries.
 - [ ] S39. FierceSpeed product, support, legal, deletion and download pages in Chronological.
@@ -60,9 +61,9 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S04. Opt-in in-app daily check-in while open.
 - [ ] S04, S06, S10. Background reminders and on-device microphone, playback and permission checks.
 - [x] S07–09. Save and resume a clarification. Split or merge Inbox notes within matching space links. Preserve originals in Reference.
-- [ ] S07–09. Support files and source provenance controls.
+- [x] S07–09. Store a separate encrypted private support file up to 192 KiB. Control source labels, import matching and multi-space links. Test file format, stale revision, removal and cross-member isolation.
 - [x] S11–15. Correct finish times with a reason and a history entry. Generate up to 52 individual repeating appointments, checking overlaps before saving.
-- [ ] S11–15. Series-wide editing and duplicate-safe reminders.
+- [x] S11–15. Edit times for future or all occurrences. Cancel a series. Use a conditional server write for duplicate-safe 10-minute reminders in a signed-in browser tab.
 - [ ] S18–26. Bulk changes, background review reminders, time zones and confirmed external writes.
 - [ ] S27–30. Add more roles, lifecycle operations and revocation tests across all integrated providers.
 - [ ] S31–33. Test live provider consent and incremental changes, inbox filters, expiry, reconnects, retries, same-record merge UI and encrypted offline sync.
@@ -75,7 +76,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Run local domain and simulated UI tests for the app, including persistence and conflicts.
 - [x] Author Go API tests covering access control, stale versions and invalid input.
 - [x] Compile the Go API and run access, version and encrypted persistence tests. Verify that a temporary Firebase test identity can sign in, cannot read an unknown tenant and loses access after disabling. Remove that identity.
-- [ ] Verify the production Go transport and Firestore transaction path using two test accounts after deployment.
+- [x] Verify the production Go transport and Firestore transaction path in the hosted test project using two temporary Firebase users. Confirm role isolation, single-use invitations, conflicting saves, delegation, removal, disabled accounts, OAuth MCP duplicate prevention and revocation. Delete the test documents and both identities.
+- [ ] Verify the same checks in production after release.
 - [x] Define desktop and phone Playwright cases for capture, progress, reload, offline and Done.
 - [x] Run Playwright on GitHub Actions in Chromium, including sign-in, progress, reauthentication, offline privacy and Done at two viewport sizes.
 - [x] Configure CI checks for pull requests and main, plus web, Windows and Android artifacts.
@@ -84,7 +86,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] Verify all platform artifacts together in [GitHub Actions](https://github.com/jmor119/todo/actions/runs/49044042538). Web, API, Windows and Android passed. Deployment jobs stayed gated.
 - [x] Add a test provisioning and release command, enforce environment restrictions, and generate the server encryption key through Secret Manager.
 - [x] Provision both projects with Firestore, Artifact Registry, encryption keys and short-lived Google deployment identities. Enable GitHub test delivery. Verify the first Cloud Run health check.
-- [ ] Verify Hosting, deployed tenant isolation, rehearse rollback and promote the tested build.
+- [x] Verify [Firebase Hosting, test delivery and smoke checks](https://github.com/jmor119/todo/actions/runs/49144066066). Correct competing Cloud Run revision pins with a single Hosting rule.
+- [ ] Rehearse rollback and promote the tested build.
 - [x] Compile a local Windows x64 executable with the WebView2 SDK and package its web assets.
 - [x] Build an Android debug APK using Android SDK 36 tools and verify the APK signature and manifest.
 - [x] Configure opt-in upload of a signed Android bundle to a Play internal draft.
@@ -99,11 +102,11 @@ A check means implemented and verified at the level stated. Open items include r
 | Web build and loopback HTTP | Built from an asset allowlist. Root returned HTTP 200 |
 | Local pilot | [Windows launcher source](windows/Program.cs) supports a separate local test profile with `--local`. Tested the loopback server and all 15 built assets with real Firebase authentication and a scripted MCP client. The Windows process started but WebView2 reported access denied before loading the first asset in the restricted test session. Verify on a clean PC. |
 | Previous package baseline | Web build `4472932755f1ce06`. All ten assets matched the local HTTP responses, Windows folder and signed debug APK. Local distribution checksums are in `outputs/SHA256SUMS.txt` |
-| Node | 37 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
+| Node | 38 passing automated cases across the app, storage, source import and MCP. Includes jsdom UI coverage |
 | Playwright | Eight cases passed across desktop and phone on GitHub Actions. Local worker creation returned EPERM. Sign-in and registration screens also checked in Chrome |
 | Windows | Local x64 development build using Roslyn and WebView2 1.0.2903.40. The self-contained .NET 8 x64 CI build and package check passed. WebView2 failed to initialise in the local restricted session |
 | Android | SDK 36 direct debug build, manifest checked, v2 and v3 signatures verified. The downloaded CI debug APK for revision `03f05d95` also passed v2 verification. GitHub Gradle lint, debug APK, unsigned release bundle and packaged asset checks passed. Emulator and device tests are pending |
 | API | Go vet, API tests, GitHub race checks and container build passed. Two temporary Firebase test identities exercised the local API. Verified denial before joining, separate private data, single-use codes, stale-save rejection, delegation acceptance, access removal and rejection of a disabled account. Removed both test users |
 | Account email | Resend accepted SMTP authentication. Both Firebase projects use the branded relay. Both GitHub environments contain the mail secret. The gcloud run verified both Secret Manager values. Test project verification and password reset links delivered and used successfully on 14 December |
 | OAuth and AI | Simulated API tests cover consent state, credential isolation, Google and Microsoft calendar deduplication, Jira queries, Go assignment, request caps and adverse model responses. Local Ollama passed a real request through the Go service. No live cloud model or connector tests |
-| Automation | Workflow syntax checked with actionlint. GitHub environments and Firebase Auth configured. Hosted data, web publishing and Play deployments pending |
+| Automation | Workflow syntax checked with actionlint. GitHub environments and Firebase Auth configured. Test Hosting and Firestore live. Production and Play promotion require separate checks |

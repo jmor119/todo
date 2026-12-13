@@ -628,7 +628,65 @@
     record(item, 'Finish changed from ' + item.completed + ' to ' + stamp + ' · ' + clean(reason, 160), now);
     item.completed = stamp;
   }
+  function changeSeries(data, id, options, other = [], now = new Date()) {
+    const i = data.items.find((x) => x.id === id && x.list === 'event');
+    check(
+      i?.series && ['all', 'future'].includes(options.range) && ['update', 'cancel'].includes(options.change),
+      'Choose an appointment series.',
+    );
+    const copy = structuredClone(data);
+    const rows = copy.items.filter(
+      (x) => x.series === i.series && x.list === 'event' && (options.range === 'all' || x.date >= i.date),
+    );
+    check(
+      rows.every((x) => sameFiling(x, i)),
+      'Some appointments belong to other spaces. Edit them individually.',
+    );
+    for (const row of rows) {
+      if (options.change === 'cancel') {
+        change(copy, row.id, 'Discard', now);
+        continue;
+      }
+      const minutes = Number(options.minutes);
+      record(
+        row,
+        'Series changed from ' +
+          row.time +
+          ' for ' +
+          row.minutes +
+          ' minutes to ' +
+          options.time +
+          ' for ' +
+          minutes +
+          ' minutes',
+        now,
+      );
+      row.time = options.time;
+      row.minutes = minutes;
+    }
+    validate(copy);
+    const schedule = { items: [...copy.items, ...other] };
+    if (options.change === 'update')
+      check(
+        !rows.some((x) => overlaps(schedule, x).length),
+        'Time overlaps another appointment. Series unchanged.',
+      );
+    data.items = copy.items;
+  }
+  function reminders(data, now = new Date()) {
+    if (!data.settings.alerts) return [];
+    return data.items.filter((i) => {
+      if (!i.date || !i.time || i.date !== day(now) || !['ready', 'event', 'paused'].includes(i.list))
+        return false;
+      const when = +new Date(i.date + 'T' + i.time);
+      return (
+        when <= +now + 10 * 60000 && when + i.minutes * 60000 > +now && i.alerted !== i.date + 'T' + i.time
+      );
+    });
+  }
   const api = {
+    changeSeries,
+    reminders,
     suspend,
     draftFields,
     sameFiling,

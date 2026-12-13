@@ -14,9 +14,11 @@ import (
 // A separate document contains only explicit projections and requests. Membership
 // keys change on rejoining, so a new invitation cannot revive an earlier grant.
 type room struct {
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	People []string `json:"people"`
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	People   []string `json:"people"`
+	Template string   `json:"template,omitempty"`
+	Category string   `json:"category,omitempty"`
 }
 type teamBoard struct {
 	Spaces  []room
@@ -37,6 +39,7 @@ type publication struct {
 	Audience []string `json:"audience,omitempty"`
 }
 type teamChange struct {
+	Template, Category                                        string
 	Extras                                                    []struct{ ID, Title string }
 	People                                                    []string
 	Action, Version, ID, Title, To, Label, Date, Status, Kind string
@@ -155,8 +158,25 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 		return nil, conflict
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if q.Action == "intakePost" {
+		space := spaces[q.To]
+		if space.ID == "" || space.Template == "" || !slices.Contains(space.People, me.Key) {
+			return nil, forbidden
+		}
+		if !validText(q.Title, 240) || len(q.Extras) > 0 {
+			return nil, invalid
+		}
+		q.Title = strings.Replace(space.Template, "{title}", strings.TrimSpace(q.Title), 1)
+		q.Action, q.Kind, q.Label, q.Date, q.Status = "send", "share", space.Category, "", ""
+	}
 	switch q.Action {
 	case "room", "closeRoom":
+		if q.Template != "" && (!validText(q.Template, 60) || strings.Count(q.Template, "{title}") != 1 || !validText(q.Category, 60)) {
+			return nil, invalid
+		}
+		if q.Template == "" {
+			q.Category = ""
+		}
 		if actor.UID != g.Owner {
 			return nil, forbidden
 		}
@@ -174,7 +194,7 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 			if q.Action != "room" || len(b.Spaces) >= 50 {
 				return nil, invalid
 			}
-			b.Spaces = append(b.Spaces, room{newID(), strings.TrimSpace(q.Title), people})
+			b.Spaces = append(b.Spaces, room{newID(), strings.TrimSpace(q.Title), people, q.Template, q.Category})
 		} else {
 			pos := slices.IndexFunc(b.Spaces, func(x room) bool { return x.ID == q.ID })
 			if pos < 0 {
@@ -184,7 +204,7 @@ func (s service) team(ctx context.Context, actor principal, r *http.Request) (an
 				b.Spaces = append(b.Spaces[:pos], b.Spaces[pos+1:]...)
 				people = nil
 			} else {
-				b.Spaces[pos] = room{q.ID, strings.TrimSpace(q.Title), people}
+				b.Spaces[pos] = room{q.ID, strings.TrimSpace(q.Title), people, q.Template, q.Category}
 			}
 			kept := []publication{}
 			for _, p := range b.Records {
