@@ -758,3 +758,9 @@ footer {
 .provider h3 { margin: 8px 0; }
 .usage { padding: 12px 14px; border-radius: 12px; background: #e2f3e9; color: #134537; font-size: 14px; }
 #sheet .inline { flex-wrap:wrap; }
+.month-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; margin-bottom:16px; text-align:center; }
+.month-grid button { padding:8px 2px; min-width:0; flex-direction:column; gap:1px; min-height:54px; }
+.month-grid button small { color:#186345; background:#e0f1e7; padding:0 5px; border-radius:8px; }
+.datebar { flex-wrap:wrap; }
+.plan-checks { margin:12px 0; }
+.plan-checks label:has(input:checked) { text-decoration:line-through; opacity:.65; }

@@ -23,6 +23,8 @@ jobs:
       RUNTIME: ${{ vars.RUNTIME_SERVICE_ACCOUNT }}
       WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
       REGION: australia-southeast1
+      SOCIAL_PROVIDERS: ${{ vars.LOOPS_SOCIAL }}
+      OAUTH_VERSION: ${{ vars.LOOPS_OAUTH_VERSION }}
     steps:
       - name: Check environment and ref
         run: |
@@ -67,11 +69,20 @@ jobs:
           docker push "$image:$GITHUB_SHA"
           digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$image:$GITHUB_SHA" | cut -d@ -f2)"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          secrets="LOOPS_DATA_KEY=LOOPS_DATA_KEY:1"
+          if [[ -n "$OAUTH_VERSION" ]]; then
+            [[ "$OAUTH_VERSION" =~ ^[1-9][0-9]*$ ]]
+            secrets+=",LOOPS_OAUTH_CONFIG=LOOPS_OAUTH_CONFIG:$OAUTH_VERSION"
+          fi
+          case "$SOCIAL_PROVIDERS" in
+            ""|google.com|microsoft.com|google.com,microsoft.com) ;;
+            *) exit 1 ;;
+          esac
           gcloud run deploy loops-api --project "$PROJECT" --region "$REGION" --image "$image@$digest" \
             --service-account "$RUNTIME" --allow-unauthenticated --cpu 1 --memory 512Mi --concurrency 8 \
             --min-instances 0 --max-instances 2 --timeout 30s \
-            --update-secrets "LOOPS_DATA_KEY=LOOPS_DATA_KEY:1" \
-            --set-env-vars "FIREBASE_PROJECT=$PROJECT,FIREBASE_WEB_API_KEY=$WEB_API_KEY" --quiet
+            --set-secrets "$secrets" \
+            --set-env-vars "^|^FIREBASE_PROJECT=$PROJECT|FIREBASE_WEB_API_KEY=$WEB_API_KEY|FIREBASE_WEB_APP_ID=$WEB_APP_ID|LOOPS_SOCIAL=$SOCIAL_PROVIDERS" --quiet
           echo "Deployed $PROJECT $image@$digest" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy Firebase and run read-only smoke checks
         run: |

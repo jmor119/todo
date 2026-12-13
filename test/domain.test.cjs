@@ -40,3 +40,25 @@ test('calendar import normalises one-off events and rejects unsupported recurren
   assert.equal(item.minutes, 30);
   assert.throws(() => Imports.events(text.replace('UID:e1', 'UID:e1\nRRULE:FREQ=WEEKLY')));
 });
+test('monthly repeats retain the original day across February and never duplicate on reopen',()=>{
+ const data=D.blank();
+ const x=D.capture(data,'Submit report');
+ D.decide(data,x.id,{list:'ready',title:x.title,date:'2028-01-31',repeat:'monthly'});
+ D.change(data,x.id,'Complete');
+ assert.equal(data.items[0].date,'2028-02-29');
+ D.change(data,x.id,'Reopen');D.change(data,x.id,'Complete');
+ assert.equal(data.items.length,2);
+ D.change(data,data.items[0].id,'Complete');
+ assert.equal(data.items[0].date,'2028-03-31');
+ assert.equal(D.shift('2026-12-31',1),'2027-01-01');
+ D.validate(data);
+});
+test('weekday repeats skip weekends and preserve selected space',()=>{
+ const data=D.blank(), space=D.space(data,'Personal');
+ const x=D.capture(data,'Send update');
+ D.decide(data,x.id,{list:'ready',title:x.title,date:'2026-12-11',repeat:'weekdays',space});
+ D.change(data,x.id,'Complete');
+ assert.equal(data.items[0].date,'2026-12-14');
+ assert.equal(data.items[0].space,space);
+ assert.equal(data.items[0].list,'ready');
+});

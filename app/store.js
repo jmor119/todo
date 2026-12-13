@@ -20,6 +20,7 @@
       if (abort.signal.aborted) throw Error('Session closed.');
       if (r.status === 422) throw Error('Configure a model under Settings first. Hosted AI also needs the server encryption key.');
       if (r.status === 429) throw Error(path === 'ai' ? 'Daily AI request limit reached. The regular suggestion is still available.' : 'The team board is full. Withdraw older posts first.');
+      if (r.status === 502 && path === 'connections') throw Error('Could not read this source. Check your connection and reconnect if access expired.');
       if (r.status === 502) throw Error('No usable model response. Check the provider, key and model. Your list is unchanged.');
       if (r.status === 409)
         throw Error('The list changed in another session. Refresh before trying again.');
@@ -44,6 +45,7 @@
           tenant,
           label: user.email,
           version: () => version,
+          connections: (body) => request('connections', body ? 'POST' : 'GET', body, tenant),
           team: (body) => request('team', body ? 'POST' : 'GET', body, tenant),
           ai: (body) => request('ai', body ? 'POST' : 'GET', body, tenant),
           async load() {

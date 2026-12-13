@@ -187,3 +187,15 @@ class DeploymentKey(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "requires test"):
                 provision.setup("production",True,True)
             calls.assert_not_called()
+
+class ConnectorSetup(unittest.TestCase):
+    def test_source_clients_are_bound_to_the_project(self):
+        import providers
+        project = TARGETS["test"][0]
+        doc = {"project": project, "sources":{"go":{"id":"example-id","secret":"example-secret"}}}
+        providers.validate(doc, project)
+        with self.assertRaises(SystemExit):
+            providers.validate(doc, TARGETS["production"][0])
+        doc["sources"]["go"]["url"]="https://example.test"
+        with self.assertRaises(SystemExit):
+            providers.validate(doc, project)

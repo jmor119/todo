@@ -25,7 +25,7 @@ Run the web build before native packaging. The native hosts use packaged assets 
 
 The environment IDs are `todo-test-3e90b` and `todo-c739d`. The planned compute region is Sydney. Confirm billing, cost controls, region and data residency before provisioning. The included Firestore rules deny all direct client access. Use dedicated projects and verify existing rules and Hosting targets before enabling the workflow.
 
-1. Verify the Firebase web registration, email/password provider, disabled anonymous provider, email privacy and password policy in each environment. The client requires a verified address. Microsoft and Google login are future integrations. The default Hosting site must serve the expected public configuration at `/__/firebase/init.json` once deployed.
+1. Verify the Firebase web registration, email/password provider, disabled anonymous provider, email privacy and password policy in each environment. The client requires a verified address. Hosted Google and Microsoft sign-in is available after registering providers. See [account connections](#account-connections). The default Hosting site must serve the expected public configuration at `/__/firebase/init.json` once deployed.
 2. Enable Cloud Run, Artifact Registry, Identity Platform / Firebase Auth and the default Firestore Native database. Create a Docker repository named `loops` in `australia-southeast1`. Exempt the `privateLists.payload` field from indexing. Use a dedicated runtime identity with the required database read/write rights. It obtains access tokens through the Cloud Run metadata service. Keep service account key files out of this repository.
 3. Configure GitHub OIDC for a separate deploy identity in each environment. Restrict federation to the repository, intended ref and protected environment. Grant only the needed permissions for Artifact Registry push, Cloud Run deployment, service identity use, Hosting and Firestore rules. Allow public invocation of the HTTP service only with application authorisation checks in place. Health is public. The list route requires a Firebase ID token.
 4. Create GitHub environments `test` and `production`. In each set variables `FIREBASE_PROJECT`, `FIREBASE_WEB_APP_ID`, `RUNTIME_SERVICE_ACCOUNT`, `WORKLOAD_IDENTITY_PROVIDER` and `DEPLOY_SERVICE_ACCOUNT`. The deploy job resolves the public web configuration from this app ID using short-lived credentials. Ensure the public web key permits the Identity Toolkit lookup. Require production review and restrict production tags. Protect main and the release tag pattern.
@@ -41,6 +41,33 @@ The pilot's `GET /api/v1/list` and `PUT /api/v1/list` require an explicit `X-Loo
 Run `python tools/provision.py test` or `python tools/provision.py production` for a local plan. The script uses only the two configured project numbers and the numeric GitHub repository and owner IDs. For an approved environment, authenticate the Google Cloud and GitHub CLIs with an administrator account. Supply the public web configuration as `private/<project-id>.json`. Use `--apply` for the selected environment after confirming the region, costs, database and identity names. It requires existing billing, never links billing and does not enable releases. It creates missing infrastructure, applies IAM bindings and sets the GitHub environment variables. Review existing accounts and grants first. Reserve these service accounts and this pool exclusively for this app.
 
 Check that the test environment permits only main and version tags. Production requires a reviewer and only version tags. The [federation trust](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) checks the repository, owner, event, ref, environment and both workflow paths. Keep the runtime identity separate from the deployer. No Firebase Admin SDK key belongs in Actions. Verify that only the intended API has public HTTP invocation, with authentication required by its data handlers. Keep the release gates closed until the test prerequisites pass.
+
+### Account connections
+
+Registration is per environment. Use distinct OAuth clients for social sign-in and for reading sources. The API handles the source code exchange. The **Connections** panel gives the exact callback. Register `https://PROJECT_ID.web.app/return.html` for the hosted app or `http://127.0.0.1:4173/return.html` for local test when supported. Open that exact app origin so that the two browser tabs can communicate. The user must approve access in the provider tab. Browser consent is separate from signing in. Register [Google](https://firebase.google.com/docs/auth/web/google-signin) and [Microsoft](https://firebase.google.com/docs/auth/web/microsoft-oauth) social clients with `https://PROJECT_ID.firebaseapp.com/__/auth/handler`. Check Firebase authorised domains and verify new and returning accounts separately.
+
+Keep only the registered entries in `private/PROJECT_ID.providers.json`. The following illustrates its structure. Replace all example values on the administration workstation.
+
+```json
+{
+  "project": "todo-test-3e90b",
+  "social": { "google.com": {"id":"client-id","secret":"client-secret"} },
+  "sources": { "google": {"id":"source-id","secret":"source-secret"} }
+}
+```
+
+The permitted keys in `sources` are `google`, `microsoft`, `go` and `jira`. The permitted keys in `social` are `google.com` and `microsoft.com`. Run `python tools/providers.py test` to validate the file. Use `--apply` after provisioning the runtime identity. The script checks the repository and project, refuses conflicting registrations, grants the runtime access to the source client secret and sets only a version number and social provider names in the GitHub environment. Redeploy after setup. For local source testing, the Go process reads only the test file's sources. The hosted server uses a versioned Secret Manager value. For social testing set the local server's `LOOPS_SOCIAL` to the comma-separated configured sign-in IDs and `FIREBASE_WEB_APP_ID` to the test web client. Browser social login uses a pinned Firebase Web SDK with in-memory persistence. Native sign-in is still email only.
+
+| Service | Read-only preview |
+| --- | --- |
+| [Google](https://developers.google.com/identity/protocols/oauth2/web-server) | Choose Gmail metadata or Calendar read-only. Select a label for the first 12 subjects or a calendar for up to 250 events. Register and verify consent for the requested scopes before external use. |
+| [Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) | Read basic mail or calendars with the user profile and offline access. Select a top-level folder for 40 subjects or a calendar for up to 250 events. |
+| [Jira](https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/) | Request read access to the profile and Jira work plus offline access. Select a site and retrieve the first 100 open issues assigned to the current person. |
+| [LiveRem Go](LIVEREM-GO.md) | Use the server app, OpenID and projects read grants. Confirm workspace and tool capabilities. Read a preview of up to 100 assigned Tasks board entries. |
+
+OAuth grants are scoped to a single user and membership. Access and refresh credentials are encrypted under that connection. Code exchange consumes expiring state and uses PKCE for Google, Microsoft and Go. Jira uses the confidential server exchange. A failed token refresh can require reconnecting. Disconnect removes local credentials and mappings. Remove authorisation in provider settings too. No continuous sync or remote writes are enabled. No production consent or billing claims are inferred from fixture tests.
+
+Calendar previews cover yesterday through the next 31 days. Timed events are converted to the current device's local wall time when imported. Multi-day events over 24 hours are skipped and all-day items become date reminders on the start date. Shared calendar IDs with the same start collapse to one copy. Repeat imports add missing space links and preserve private edits. Changing time zones, updating or cancelling provider events requires manual reconciliation.
 
 ### Model access
 

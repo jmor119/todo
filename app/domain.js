@@ -41,6 +41,25 @@
     );
     return s.trim();
   };
+  const repeats = ['daily','weekdays','weekly','monthly'];
+  function shift(date,n,monthly=false,anchor=0) {
+    check(isDay(date) && Number.isInteger(n), 'Invalid calendar date.');
+    const d=new Date(date+'T12:00');
+    if(monthly) {
+      const wanted=anchor||d.getDate();
+      d.setDate(1); d.setMonth(d.getMonth()+n);
+      d.setDate(Math.min(wanted, new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+    } else d.setDate(d.getDate()+n);
+    return day(d);
+  }
+  function nextOccurrence(i,now) {
+    const start=i.date||day(now);
+    let date=shift(start,i.repeat==='weekly'?7:1,i.repeat==='monthly',i.anchor);
+    if(i.repeat==='weekdays')while([0,6].includes(new Date(date+'T12:00').getDay())) date=shift(date,1);
+    return date;
+  }
+  const planFields=['purpose','vision','ideas','sequence','checklist'];
+  const horizons=['Areas of focus','One to two year goals','Three to five year vision','Purpose and principles'];
   function validate(data) {
     const invalid = 'This file is not a valid Closing the Loops backup.';
     check(data && data.version === 1 && Number.isSafeInteger(data.revision) && data.revision >= 0, invalid);
@@ -58,6 +77,7 @@
     }
     for (const p of data.projects) {
       clean(p.name, 160);
+      for (const key of planFields) check(p[key]===undefined||(typeof p[key]==='string'&&p[key].length<=3000),invalid);
       check(
         typeof p.closed === 'boolean' && (!p.space || data.spaces.some((s) => s.id === p.space)),
         invalid,
@@ -66,6 +86,10 @@
     for (const item of data.items) {
       clean(item.title);
       clean(item.input);
+      check(!item.repeat||repeats.includes(item.repeat),invalid);
+      check(!item.anchor||Number.isInteger(item.anchor)&&item.anchor>0&&item.anchor<=31,invalid);
+      check(!item.category||typeof item.category==='string'&&item.category.length<=60,invalid);
+      check(!item.also||Array.isArray(item.also)&&item.also.every(x=>data.spaces.some(s=>s.id===x)),invalid);
       check(
         lists.includes(item.list) && (!item.space || data.spaces.some((s) => s.id === item.space)),
         invalid,
@@ -96,6 +120,8 @@
       check(item.list !== 'done' || Number.isFinite(Date.parse(item.completed)), invalid);
       check(item.list !== 'trash' || (lists.includes(item.previous) && item.previous !== 'trash'), invalid);
     }
+    check(data.sweep===undefined || (Number.isInteger(data.sweep) && data.sweep>=0 && data.sweep<=4),invalid);
+    check(data.horizons===undefined||(Array.isArray(data.horizons)&&data.horizons.length===4&&data.horizons.every(s=>typeof s==='string'&&s.length<=3000)),invalid);
     const s = data.settings,
       r = data.review;
     check(
@@ -210,6 +236,14 @@
       energy: values.energy || 'Medium',
       priority: Number(values.priority || 2),
     });
+    if(Object.hasOwn(values,'category')) item.category=values.category.trim();
+    if(Object.hasOwn(values,'repeat') && values.repeat && ['ready','paused','active'].includes(item.list)){
+      check(item.date,'Choose the first date for this repeat.');
+      item.repeat=values.repeat;
+      item.anchor=Number(item.date.slice(-2));
+    } else if(Object.hasOwn(values,'repeat') || !['ready','paused','active'].includes(item.list)){
+      delete item.repeat; delete item.anchor;
+    }
     if (item.list === 'done') item.completed = now.toISOString();
     record(item, item.list === 'done' ? 'Completed' : prev === 'inbox' ? 'Clarified' : 'Edited', now);
     validate(data);
@@ -235,7 +269,18 @@
       const next = changes[action]?.[from];
       check(next, 'This action has already changed.');
       item.list = next;
-      if (action === 'Complete') item.completed = now.toISOString();
+      if (action === 'Complete') {
+        item.completed = now.toISOString();
+        if(item.repeat && !item.successor){
+          const next = {...item, id:id(), list:'ready',date:nextOccurrence(item,now), history:[]};
+          delete next.completed;
+          delete next.external;
+          delete next.source;
+          record(next,'Repeated',now);
+          item.successor=next.id;
+          data.items.unshift(next);
+        }
+      }
       if (action === 'Reopen') delete item.completed;
       if (action === 'Revisit') {
         item.date = '';
@@ -284,7 +329,7 @@
       .filter(
         (i) =>
           i.list === 'ready' &&
-          (!scope || i.space === scope) &&
+          (!scope || i.space === scope || i.also?.includes(scope)) &&
           (!i.date || i.date <= today) &&
           (!i.time || start(i) <= now) &&
           (s.context === 'Anywhere' || i.context === 'Anywhere' || s.context === i.context) &&
@@ -320,7 +365,7 @@
     matches,
     contexts,
     energy,
-    advanceReview,
+    shift, repeats, horizons, planFields, advanceReview,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Loops = api;

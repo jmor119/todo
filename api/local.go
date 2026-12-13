@@ -169,7 +169,7 @@ func startLocal() {
 		log.Fatal(e)
 	}
 	c := cloud{testID, cfg.APIKey, localLookup}
-	s := service{ai: newAssistant(key, true), identity: c.identity, db: db, client: map[string]string{"projectId": testID, "apiKey": c.webKey}}
+	s := service{hub: newHub(testID, true), ai: newAssistant(key, true), identity: c.identity, db: db, client: map[string]string{"projectId": testID, "apiKey": c.webKey, "appId": os.Getenv("FIREBASE_WEB_APP_ID"), "social": os.Getenv("LOOPS_SOCIAL")}}
 	allowed := regexp.MustCompile("^[a-z0-9-]+[.](js|css|html|svg|webmanifest)$")
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != "127.0.0.1:4173" && r.Host != "localhost:4173" {
@@ -179,7 +179,7 @@ func startLocal() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://identitytoolkit.googleapis.com")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/13.4.0/ https://apis.google.com; frame-src https://todo-test-3e90b.firebaseapp.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com https://todo-test-3e90b.firebaseapp.com")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			s.ServeHTTP(w, r)
 			return

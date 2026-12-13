@@ -153,14 +153,14 @@
     auth = null,
     voice = null;
   let calendarDay = today(),
-    pendingImport = null;
+    pendingImport = null, calendarView='agenda', combined=null, combinedBusy=false;
   const hosted =
     location.protocol === 'https:' &&
     !['appassets.androidplatform.net', 'loops.local'].includes(location.hostname);
   const item = (k) => data.items.find((i) => i.id === k);
   const space = (k) => data.spaces.find((s) => s.id === k);
   const outcome = (i) => data.projects.find((p) => p.id === i.project);
-  const visible = (i) => !scope || i.space === scope;
+  const visible = (i) => !scope || i.space === scope || i.also?.includes(scope);
   const scoped = () => data.items.filter(visible);
   const spaceList = () => [['', 'Unfiled · Private'], ...data.spaces.map((s) => [s.id, s.name])];
   const dot = (s) => (s ? `<i class="dot" style="background:${s.color}"></i>` : '');
@@ -200,6 +200,8 @@
   function meta(i) {
     const fields = [spaceTag(i.space)];
     if (i.source) fields.push(esc(i.source));
+    if (i.repeat) fields.push('Repeats '+esc(i.repeat));
+    if (i.category) fields.push(esc(i.category));
     if (i.project) fields.push(esc(outcome(i)?.name));
     if (i.list === 'done') fields.push('Finished ' + esc(stamp(i.completed)));
     else {
@@ -226,20 +228,24 @@
       items
         .map(
           (i) =>
-            `<div class="slot"><time>${i.time || 'Day'}</time><span class="stripe" style="background:${space(i.space)?.color || '#87a79e'}"></span><div class="grow">${act('detail', esc(i.title), '', 'task-title', i.id)}<small>${spaceTag(i.space)} · ${stateNames[i.list]}${i.time ? ' · ' + i.minutes + ' min' : ''}</small></div></div>`,
+            `<div class="slot"><time>${i.time || 'Day'}</time><span class="stripe" style="background:${space(i.space)?.color || '#87a79e'}"></span><div class="grow">${i.other?'<strong>'+esc(i.title)+'</strong>':act('detail', esc(i.title), '', 'task-title', i.id)}<small>${i.other?esc(i.other):spaceTag(i.space)} · ${stateNames[i.list]}${i.time ? ' · ' + i.minutes + ' min' : ''}</small></div></div>`,
         )
         .join('') || empty('No fixed commitments.', 'calendar')
     );
   }
+  const sources = window.LoopsSources({
+    get current(){ return {store,data}; },act,esc,card,field,pick,modal,close,commit,flash,error
+  });
   const workspace = window.LoopsWorkspace({
     get current() { return { store, data, auth, tenants, scope }; },
-    act, esc, card, field, pick, modal, close, flash, error, edit, detail, commit, destination, destinationId, stamp, today, go
+    act, esc, card, field, pick, modal, close, flash, error, edit, detail, commit, destination, destinationId, stamp, today, go, availability: () => availability()
   });
+  const availability = () => combined ? {...data, items:[...data.items,...combined.filter(i=>!['waiting','tickler'].includes(i.list)).map(i=>({...i,list:'event'}))]} : data;
   function dashboard() {
     const all = scoped(),
-      next = D.recommend(data, scope),
+      next = D.recommend(availability(), scope),
       now = new Date(),
-      gap = D.gap(data, now);
+      gap = D.gap(availability(), now);
     const active = all.filter((i) => ['active', 'paused'].includes(i.list));
     const due = all.filter(
       (i) =>
@@ -248,8 +254,10 @@
         (i.date < today() || (['waiting', 'tickler'].includes(i.list) && i.date === today())),
     );
     const inbox = all.filter((i) => i.list === 'inbox');
-    const agendaItems = all.filter((i) => onCalendar(i) && i.date === today()).sort(byTime);
+    const agendaItems = [...all,...(combined||[])].filter((i) => onCalendar(i) && i.date === today()).sort(byTime);
     const isNew = !data.items.length;
+    const lastReview = data.review.finished.at(-1);
+    const needsReview = lastReview ? D.shift(lastReview,7)<=today() : data.items.length>=5;
     const feature = next
       ? `<div class="eyebrow">Suggested next action</div><h2>${esc(next.title)}</h2><p>${meta(next)}</p>
  <details><summary>Why this action?</summary>Your context allows this action. It takes ${next.minutes} of ${gap} available minutes and fits your energy. Priority breaks ties before duration.</details>
@@ -266,9 +274,11 @@
         act('context', gap + ' min available', 'waiting', 'pill'),
       ) +
       `<div class="dashboard"><div class="stack"><section class="feature">${feature}</section>
- ${D.matches(data,scope,now).length>1 ? '<section class="card"><details><summary>Other actions that fit</summary>'+rows(D.matches(data,scope,now).slice(1,6))+'</details></section>' : ''}
+ ${D.matches(availability(),scope,now).length>1 ? '<section class="card"><details><summary>Other actions that fit</summary>'+rows(D.matches(availability(),scope,now).slice(1,6))+'</details></section>' : ''}
  ${active.length ? card('In progress', rows(active)) : ''}
  ${workspace.teamCard()}
+ ${data.sweep!==4 ? card('Gather loose ends','<small>'+(data.sweep||0)+' / 4 passes · Capture first, organise later.</small>'+act('sweep',data.sweep?'Resume sweep':'Start guided sweep','inbox','link bottom-action')) : ''}
+ ${needsReview?card('Time for a Weekly Review',link('review','Review my lists')):''}
  ${card('Private Inbox', inbox.length ? row(inbox[0]) : empty('Inbox clear.', 'done'), link('inbox', inbox.length + ' to clarify'))}
  ${due.length ? card('Needs a check', rows(due.sort(byTime))) : ''}</div>
  <div class="stack">${card('Today’s agenda', agenda(agendaItems) + act('event', 'Add appointment', 'plus', 'link bottom-action'), link('calendar', 'Calendar'))}
@@ -287,17 +297,47 @@
  )}</div></div>`
     );
   }
+  async function combineCalendars(){
+    if(combined){combined=null;render();return;}
+    if(combinedBusy)return;
+    const id=generation,storeAtStart=store;
+    combinedBusy=true;
+    try{
+      const other=[];
+      for(const t of tenants.filter(t=>t.id!==storeAtStart.tenant)){
+        const snapshot=await auth.list(t.id).load();
+        if(generation!==id)return;
+        for(const i of snapshot.items.filter(onCalendar)){
+          other.push({other:t.name,title:i.title,list:i.list,date:i.date,time:i.time,minutes:i.minutes});
+        }
+      }
+      combined=other;
+      scope='';
+      render();
+    } finally {if(id===generation)combinedBusy=false;}
+  }
   function calendar() {
-    const timed = scoped().filter(onCalendar).sort(byTime);
-    const shown = timed.filter((i) => i.date >= calendarDay);
-    const days = [...new Set([calendarDay, ...shown.map((i) => i.date)])];
+    const timed = [...scoped().filter(onCalendar),...(combined||[])].sort(byTime);
+    const month=calendarView==='month', week=calendarView==='week';
+    const from=month?calendarDay.slice(0,8)+'01':calendarDay;
+    const until=week?D.shift(from,7):month?D.shift(from,1,true):'';
+    const shown = timed.filter((i) => i.date >= from&&(!until||i.date<until));
+    const days = [...new Set([from, ...shown.map((i) => i.date)])];
+    if(week)for(let n=1;n<7;n++){const date=D.shift(from,n); if(!days.includes(date))days.push(date);}
+    days.sort();
+    const cells=month?Array.from({length:31},(_,n)=>D.shift(from,n)).filter(v=>v<until):[];
+    const monthGrid=month?'<div class="month-grid">'+['M','T','W','T','F','S','S'].map(s=>'<small>'+s+'</small>').join('')+
+      '<span></span>'.repeat((new Date(from+'T12:00').getDay()+6)%7)+cells.map(d=>{
+        const count=shown.filter(i=>i.date===d).length;
+        return act('selectDay',Number(d.slice(-2))+(count?'<small>'+count+'</small>':''),'',d===today()?'soft':'',d,dateLabel(d)+' · '+count+' entries');
+      }).join('')+'</div>':'';
     return (
       title(
         'Calendar',
-        'Local time · Every space contributes to availability.',
+        combined ? 'My calendars · private snapshot across '+tenants.length+' lists. Refresh to check for changes.' : 'Local time · Every space contributes to availability.',
         act('event', 'Add appointment', 'plus', 'primary'),
       ) +
-      `<div class="inline datebar">${act('prevDay', 'Previous')}${field('From', 'calendarDate', calendarDay, 'type="date"')}${act('nextDay', 'Next')}${act('now', 'Today')}</div>
+      `<div class="inline datebar">${pick('View','calendarView',[['agenda','Agenda'],['week','Week'],['month','Month']],calendarView)}${tenants.length>1?act('combine',combined?'Current list only':'Combine my calendars','calendar',combined?'soft':''):''}${act('prevDay', 'Previous')}${field('From', 'calendarDate', calendarDay, 'type="date"')}${act('nextDay', 'Next')}${act('now', 'Today')}</div>${monthGrid}
  <div class="stack">${days.map((d) => card(esc(dateLabel(d)), agenda(shown.filter((i) => i.date === d)))).join('')}</div>`
     );
   }
@@ -321,19 +361,40 @@
           );
           return card(
             esc(p.name),
-            `<small>${spaceTag(p.space)} · ${p.closed ? 'Closed' : open.length ? 'Open' : 'Needs a next step'}</small>${open.map(row).join('')}<div class="inline bottom-action">${p.closed ? '' : act('projectAction', 'Add next action', 'plus', 'link', p.id)}${act('toggleProject', p.closed ? 'Reopen project' : 'Close project', '', '', p.id)}</div>`,
+            `<small>${spaceTag(p.space)} · ${p.closed ? 'Closed' : open.length ? 'Open' : 'Needs a next step'}</small>${open.map(row).join('')}${checklist(p)}<div class="inline bottom-action">${act('plan','Plan & checklist','review','',p.id)}${p.closed ? '' : act('projectAction', 'Add next action', 'plus', 'link', p.id)}${act('toggleProject', p.closed ? 'Reopen project' : 'Close project', '', '', p.id)}</div>`,
           );
         })
         .join('') || empty('Add your first multi-step outcome.', 'projects')) +
       '</div>'
     );
   }
+  const sweepSteps = [
+    ['Physical surroundings','Check your desk, bag, home and things waiting to be repaired or returned.'],
+    ['Digital inboxes','Review mailboxes, meeting notes, chats, calendars, ticket queues and older lists.'],
+    ['Promises and ideas','Who is waiting for you? Consider family, money, travel, health and work.'],
+    ['Collection points','Which other places need checking? Record a follow-up for each one you will keep.']
+  ];
+  function sweep(){
+    const n=(data.sweep||0)%4, [heading,prompt]=sweepSteps[n];
+    modal('sweep',heading,'<small>Pass '+(n+1)+' of 4 · Private Inbox</small><p>'+prompt+'</p><label>One thought per line<textarea name="thoughts" maxlength="6000" autofocus></textarea></label>'+destination(scope)+
+      '<small>Leave empty to skip. Use up to 300 characters per thought.</small>',n===3?'Finish sweep':'Save and continue',String(n));
+  }
+  const longField=(label,key,value)=>'<label>'+esc(label)+'<textarea name="'+key+'" maxlength="3000">'+esc(value||'')+'</textarea></label>';
+  function projectPlan(p){
+    const labels=['Why does this matter? What constraints apply?','What would success look like?','Brainstorm without sorting','Milestones, order and people','Checklist · one line per step'];
+    modal('plan','Project plan','<h3>'+esc(p.name)+'</h3>'+D.planFields.map((key,i)=>longField(labels[i],key,p[key])).join('')+
+      field('Next physical action · optional','next','','maxlength="300"'),'Save plan',p.id);
+  }
+  function checklist(p){
+    if(!p.checklist)return '';
+    return '<div class="plan-checks">'+p.checklist.split('\n').map((line,n)=>line.trim()?'<label class="check"><input type="checkbox" data-project="'+p.id+'" data-step="'+n+'" '+(line.startsWith('[x] ')?'checked':'')+'>'+esc(line.replace(/^\[x\] /,''))+'</label>':'').join('')+'</div>';
+  }
   function review() {
     const n = data.review.step,
       [heading, text, k] = steps[n];
     return (
       title('Weekly Review', 'All spaces · Your progress is saved at each step.') +
-      `<section class="card narrow"><div class="between"><b>${n < 3 ? 'Get clear' : n < 9 ? 'Get current' : 'Get creative'}</b><small>Step ${n + 1} of 11</small></div><progress value="${n}" max="11"></progress><h2>${heading}</h2><p>${text}</p><div class="inline bottom-action">${nav(k, 'Open ' + labels[k])}${act('capture', 'Capture', 'plus')}</div>
+      `<div class="inline datebar">${act('horizons','Review horizons')}${act('sweep','Guided sweep')}</div><section class="card narrow"><div class="between"><b>${n < 3 ? 'Get clear' : n < 9 ? 'Get current' : 'Get creative'}</b><small>Step ${n + 1} of 11</small></div><progress value="${n}" max="11"></progress><h2>${heading}</h2><p>${text}</p><div class="inline bottom-action">${nav(k, 'Open ' + labels[k])}${act('capture', 'Capture', 'plus')}</div>
  <div class="inline bottom-action">${n ? act('previous', 'Previous') : ''}${act('advance', n === 10 ? 'Finish review' : 'Checked · Next', 'tick', 'primary')}</div></section>
  <p class="hint">${data.review.finished.length ? 'Last completed ' + dateLabel(data.review.finished.at(-1)) : 'No completed reviews yet.'}</p>`
     );
@@ -350,7 +411,7 @@
       page === 'actions'
         ? act('short', filter ? 'Show all' : 'Two minutes or less', 'waiting', filter ? 'primary' : '')
         : '';
-    if (page === 'inbox') extra = act('capture', 'Add a thought', 'plus', 'primary');
+    if (page === 'inbox') extra = '<div class="inline">'+act('sweep','Guided sweep')+act('capture', 'Add a thought', 'plus', 'primary')+'</div>';
     if (page === 'search')
       return (
         title('Search', 'Titles, original notes, projects and people in this view.') +
@@ -384,7 +445,7 @@
       scoped().filter(
         (i) =>
           i.list !== 'trash' &&
-          [i.title, i.input, i.who, outcome(i)?.name].some((s) => s?.toLowerCase().includes(needle)),
+          [i.title, i.input, i.who, i.category, outcome(i)?.name,...i.history.map(h=>h.action)].some((s) => s?.toLowerCase().includes(needle)),
       ),
       'No matching items.',
     );
@@ -415,7 +476,7 @@
   }
   function connections() {
     return (
-      title('Connections', 'Private file imports · No background access to your accounts.') +
+      title('Connections', 'Review sources privately before adding anything to this list.') + sources.overview() +
       '<div class="dashboard">' +
       card(
         'Email',
@@ -429,7 +490,7 @@
         'Go · Tasks assigned to me',
         '<p>Open a private task file from the Go importer. Review each workspace separately and bring selected items into your Inbox.</p><label class="upload">Choose Go tasks<input type="file" name="goFile" accept=".json,application/json"></label>',
       ) +
-      '</div><p class="hint">Automatic Google, Microsoft, Go and Jira sync is still in development.</p>'
+      '</div>'
     );
   }
   function view() {
@@ -518,6 +579,7 @@
       voice.abort();
       voice = null;
     }
+    sources.clear();
     workspace.clear();
     sheet.close();
     sheet.innerHTML = '';
@@ -596,6 +658,9 @@
    .filter((x) => !x.closed)
    .map((x) => '<option value="' + esc(x.name) + '"></option>')
    .join('')}</datalist></div>
+ ${field('Category · optional','category',i.category,'maxlength="60" list="categories"')}
+ <datalist id="categories">${[...new Set(data.items.map(i=>i.category).filter(Boolean))].map(c=>'<option value="'+esc(c)+'"></option>').join('')}</datalist>
+ <div data-for="ready active paused">${pick('Repeat after completion','repeat',[['','Never'],['daily','Daily'],['weekdays','Weekdays'],['weekly','Weekly'],['monthly','Monthly']],i.repeat)}</div>
  <div data-for="waiting">${field('Waiting for whom?', 'who', i.who, 'maxlength="120"')}</div>
  <div class="fields" data-for="ready waiting tickler active paused event">${field(event ? 'Date' : 'Date or follow-up', 'date', i.date || (event ? calendarDay : ''), 'type="date"')}
  <div data-for="ready active paused event">${field('Start time', 'time', i.time, 'type="time"')}</div></div>
@@ -695,8 +760,31 @@
     const v = Object.fromEntries(new FormData(f)),
       k = f.dataset.id,
       mode = f.dataset.mode;
+    if (mode.startsWith('source-')) return sources.submit(mode.slice(7),v,f);
     if (mode.startsWith('ws-')) return workspace.submit(mode, v, k, f);
     switch (mode) {
+      case 'sweep': {
+        const count=Number(k), current=store;
+        return commit(d=>{
+          const lines=v.thoughts.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+          if(lines.length){const space=destinationId(d,v); for(const text of lines.reverse())D.capture(d,text,space);}
+          d.sweep=count+1;
+        },count===3?'Sweep complete. Review your Inbox.':'Pass saved.',count===3?'inbox':'').then(()=>{
+          if(count<3&&current===store&&data.sweep===count+1&&!sheet.open)sweep();
+        });
+      }
+      case 'horizons':
+        return commit(d=>{d.horizons=D.horizons.map((_,n)=>v['h'+n].trim());},'Horizons saved.');
+      case 'plan':
+        return commit(d=>{
+          const p=d.projects.find(p=>p.id===k);
+          for(const key of D.planFields)p[key]=v[key].trim();
+          if(v.next.trim()){
+            if(p.closed)throw Error('Reopen the project to add a next action.');
+            const i=D.capture(d,v.next,p.space);
+            D.decide(d,i.id,{list:'ready',title:i.title,space:p.space,outcome:p.name});
+          }
+        },'Project plan saved.');
       case 'create':
       case 'invite':
       case 'join':
@@ -729,7 +817,7 @@
             v.space = destinationId(d, v);
             const key = k || D.capture(d, v.title, v.space).id;
             const changed = D.decide(d, key, v);
-            const conflicts = D.overlaps(d, changed);
+            const conflicts = D.overlaps({...d,items:[...d.items,...(combined||[])]}, changed);
             if (conflicts.length)
               throw Error('Time overlaps with ' + conflicts[0].title + '. Choose another time.');
           },
@@ -773,12 +861,16 @@
     }
   }
   function wipe() {
+    sources.clear();
     workspace.clear();
     data = null;
     store = null;
     tenants = [];
     scope = query = filter = '';
     calendarDay = today();
+    combined = null;
+    calendarView='agenda';
+    combinedBusy=false;
     clearTimeout(timer);
     notice.textContent = '';
     if (sheet.open) close();
@@ -822,6 +914,7 @@
      ${creating ? field('Confirm password', 'confirm', '', 'required type="password" autocomplete="new-password"') : ''}
      <button type="submit" class="primary">${title}${icon('arrow')}</button>
      <div class="login-links">${mode === 'email' ? act('authMode', 'Create account', '', 'link', 'signup') + act('authMode', 'Reset password', '', 'link', 'reset') + act('authMode', 'Resend verification', '', 'link', 'verify') : act('authMode', 'Back to sign in', '', 'link', 'email')}</div>
+     ${!LoopsAuth.native&&['signup','email'].includes(mode)?'<div id="social" class="inline">'+act('providers','Google or Microsoft sign-in','','link')+'</div>':''}
      <small>${icon('lock')}${LoopsAuth.local ? 'Local server · Firebase test accounts' : 'Your email must be verified to open your lists.'}</small>
     </form></main>`;
   }
@@ -854,7 +947,7 @@
       if (instance === generation) saving = false;
     }
   }
-  async function signIn(form) {
+  async function signIn(form, provider) {
     if (saving || auth) return;
     const instance = ++generation;
     const method = form.dataset.mode;
@@ -865,7 +958,7 @@
     form.querySelectorAll('button').forEach((b) => (b.disabled = true));
     try {
       if (method === 'signup' && v.password !== v.confirm) throw Error('The passwords do not match.');
-      const user = await LoopsAuth.login(method, v.email.trim(), v.password);
+      const user = provider ? await LoopsAuth.social(provider) : await LoopsAuth.login(method, v.email.trim(), v.password);
       if (instance !== generation) return;
       if (user.message) return showLogin('email', user.message);
       lastActive = Date.now();
@@ -944,6 +1037,12 @@
     const current = store;
     try {
       const currentUser = await auth.memberships();
+      if(current===store && combined && tenants.some(t=>!currentUser.tenants.some(a=>a.id===t.id))){
+        combined=null;
+        if(sheet.open)close();
+        tenants=currentUser.tenants;
+        render();
+      }
       if (current === store && !currentUser.tenants.some((t) => t.id === current.tenant))
         signOut('Your access changed. Sign in again.');
     } catch {
@@ -979,11 +1078,24 @@
   }
   async function click(b) {
     if (b.dataset.action === 'logout') return signOut();
+    if(!saving && !data && b.dataset.action==='social')return signIn($('#signin'),b.dataset.id);
+    if(!saving && !data && b.dataset.action==='providers'){
+      b.disabled=true;
+      const area=$('#social'),status=$('#authNotice');
+      status.textContent='Checking sign-in options…';
+      try{
+        const providers=await LoopsAuth.prepareSocial();
+        status.textContent='';
+        area.innerHTML=providers.map(p=>act('social',p==='google.com'?'Continue with Google':'Continue with Microsoft','','soft',p)).join('');
+      }catch(e){status.textContent=e.message;b.disabled=false;}
+      return;
+    }
     if (!saving && !data && b.dataset.action === 'authMode') return showLogin(b.dataset.id);
     if (saving || !data) return;
     const action = b.dataset.action,
       k = b.dataset.id,
       i = item(k);
+    if (action.startsWith('source-'))  return sources.click(action.slice(7),k);
     if (action.startsWith('ws-')) return workspace.click(action, k, b);
     switch (action) {
       case 'page':
@@ -1036,14 +1148,17 @@
       case 'short':
         filter = !filter;
         return render();
+      case 'sweep': return sweep();
+      case 'horizons': return modal('horizons','Horizons of focus',D.horizons.map((label,n)=>longField(label,'h'+n,data.horizons?.[n])).join(''),'Save horizons');
+      case 'plan': return projectPlan(data.projects.find(p=>p.id===k));
+      case 'combine': return combineCalendars();
+      case 'selectDay': calendarDay=k;calendarView='agenda';return render();
       case 'now':
         calendarDay = today();
         return render();
       case 'prevDay':
       case 'nextDay': {
-        const date = new Date(calendarDay + 'T12:00');
-        date.setDate(date.getDate() + (action === 'prevDay' ? -1 : 1));
-        calendarDay = D.day(date);
+        calendarDay=D.shift(calendarDay,(action==='prevDay'?-1:1)*(calendarView==='week'?7:1),calendarView==='month');
         return render();
       }
       case 'space':
@@ -1189,6 +1304,17 @@
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (!data) return;
+    if (el.dataset.project) {
+      if(saving){el.checked=!el.checked;return;}
+      const index=Number(el.dataset.step);
+      return commit(d=>{
+        const p=d.projects.find(p=>p.id===el.dataset.project);
+        const steps=p.checklist.split('\n');
+        steps[index]=(el.checked?'[x] ':'')+steps[index].replace(/^\[x\] /,'');
+        p.checklist=steps.join('\n');
+      },'Checklist saved.').then(()=>{if(el.isConnected)el.checked=!el.checked;});
+    }
+    if (el.name==='collection')sources.routeFields(el);
     if (el.name === 'tenant') {
       if (saving) {
         el.value = store.tenant;
@@ -1201,6 +1327,7 @@
       scope = el.value;
       go('today');
     }
+    if (el.name === 'calendarView') { calendarView=el.value;render(); }
     if (el.name === 'calendarDate' && el.value) {
       calendarDay = el.value;
       render();
@@ -1257,7 +1384,7 @@
       render();
   }, 60000);
   setInterval(() => {
-    if (store?.tenant !== 'personal') recheck();
+    if (combined || store?.tenant !== 'personal') recheck();
   }, 60000);
   showLogin();
   if (

@@ -65,7 +65,7 @@ window.LoopsWorkspace = function (ui) {
   }
   function previewAI(action,id) {
     const {data,scope}=ui.current;
-    const items=action==='rank'?D.matches(data,scope).slice(0,8):data.items.filter(i=>i.id===id&&i.list==='inbox');
+    const items=action==='rank'?D.matches(ui.availability(),scope).slice(0,8):data.items.filter(i=>i.id===id&&i.list==='inbox');
     if(!items.length)throw Error('No matching actions. Check your current availability.');
     return run(async(store,ok)=>{
       const out=await store.ai();
@@ -86,7 +86,7 @@ window.LoopsWorkspace = function (ui) {
       if(!ok()||plan.listVersion!==store.version())return;
       const {data,scope}=ui.current;
       if(plan.action==='rank'){
-        const i=D.matches(data,scope).find(i=>i.id===result.id&&plan.ids.includes(i.id));
+        const i=D.matches(ui.availability(),scope).find(i=>i.id===result.id&&plan.ids.includes(i.id));
         if(!i)throw Error('Availability changed. Review your next actions again.');
         return modal('ws-result','Suggested action','<div class="provider"><small>'+esc(result.reason)+' · '+i.minutes+' min</small><h3>'+esc(i.title)+'</h3></div>'+inline(btn('inspect','View action',i.id,'primary')+act('close','Dismiss')),'');
       }

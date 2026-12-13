@@ -1,6 +1,6 @@
 # Go Tasks connector
 
-**Status** — implemented a read-only command-line import and private review. Live consent and automatic sync remain planned. Go is the platform. LiveRem is one example workspace. The proposed first integration reviews assigned work privately. The walkthrough uses fictional accounts and makes no API requests.
+**Status** — the CLI importer and browser connection flow support private review. The browser checks the selected workspace and available tool schema before requesting assigned tasks. It requires a registered server application, uses the app.letsgogtm.com issuer and reads a bounded first page. The CLI supports pagination. Live provider consent and automatic sync remain unverified.
 
 [Public Go API reference](https://developers.go.liverem.com/) · [Connection screens S31 and S32](SCREENS.md#the-everyday-experience) · [Access rules](ARCHITECTURE.md)
 

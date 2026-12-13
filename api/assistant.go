@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -244,6 +245,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 	var data struct {
 		Items []struct {
 			ID, Title, Space, List, Context, Energy string
+			Also                                    []string
 			Minutes, Priority                       int
 		}
 	}
@@ -260,7 +262,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 			if i.ID != id {
 				continue
 			}
-			if seen[id] || q.Scope != "" && q.Scope != i.Space || len(i.Title) > 1200 || strings.TrimSpace(i.Title) == "" {
+			if seen[id] || q.Scope != "" && q.Scope != i.Space && !slices.Contains(i.Also, q.Scope) || len(i.Title) > 1200 || strings.TrimSpace(i.Title) == "" {
 				return nil, invalid
 			}
 			seen[id] = true

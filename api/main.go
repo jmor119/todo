@@ -62,6 +62,7 @@ type repository interface {
 	groups(context.Context, string) ([]summary, error)
 }
 type service struct {
+	hub      *connectorHub
 	ai       *assistant
 	client   map[string]string
 	identity func(context.Context, string) (principal, error)
@@ -237,6 +238,9 @@ func (s service) operate(ctx context.Context, actor principal, r *http.Request) 
 	if len(r.Header.Values("X-Loops-Tenant")) != 1 {
 		return nil, invalid
 	}
+	if r.URL.Path == "/api/v1/connections" {
+		return s.connections(ctx, actor, r)
+	}
 	if r.URL.Path == "/api/v1/ai" {
 		return s.assist(ctx, actor, r)
 	}
@@ -313,7 +317,7 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"ok":true}`)
 		return
 	}
-	if r.URL.Path != "/api/v1/list" && r.URL.Path != "/api/v1/tenants" && r.URL.Path != "/api/v1/ai" && r.URL.Path != "/api/v1/team" {
+	if r.URL.Path != "/api/v1/list" && r.URL.Path != "/api/v1/tenants" && r.URL.Path != "/api/v1/ai" && r.URL.Path != "/api/v1/team" && r.URL.Path != "/api/v1/connections" {
 		w.WriteHeader(404)
 		return
 	}
@@ -367,7 +371,7 @@ func main() {
 	if c.webKey == "" || (c.project != "todo-test-3e90b" && c.project != "todo-c739d") {
 		log.Fatal("invalid environment")
 	}
-	s := service{ai: deployedAssistant(), identity: c.identity, db: c, client: map[string]string{"projectId": c.project, "apiKey": c.webKey}}
+	s := service{hub: newHub(c.project, false), ai: deployedAssistant(), identity: c.identity, db: c, client: map[string]string{"projectId": c.project, "apiKey": c.webKey, "appId": os.Getenv("FIREBASE_WEB_APP_ID"), "social": os.Getenv("LOOPS_SOCIAL")}}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
