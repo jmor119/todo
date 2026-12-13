@@ -66,7 +66,7 @@ def setup(target, apply):
         return json.loads(cloud(*args) or "[]")
 
     cfg = json.loads((Path(__file__).resolve().parents[1] / "private" / (project + ".json")).read_text("utf-8"))
-    if cfg.get("projectId") != project or not cfg.get("apiKey"):
+    if cfg.get("projectId") != project or not cfg.get("appId", "").startswith("1:" + number + ":web:"):
         raise SystemExit("Missing matching public web configuration.")
     repo = json.loads(gh("api", "repos/" + REPO))
     if str(repo["id"]) != REPO_ID or str(repo["owner"]["id"]) != OWNER_ID or not repo["permissions"]["admin"]:
@@ -133,7 +133,7 @@ def setup(target, apply):
     for variable, value in {
         "FIREBASE_PROJECT": project,
         "RUNTIME_SERVICE_ACCOUNT": runtime,
-        "FIREBASE_WEB_API_KEY": cfg["apiKey"],
+        "FIREBASE_WEB_APP_ID": cfg["appId"],
         "DEPLOY_SERVICE_ACCOUNT": deploy,
         "WORKLOAD_IDENTITY_PROVIDER": provider,
     }.items():
