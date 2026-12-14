@@ -1292,7 +1292,7 @@
       : '';
     main.innerHTML = `<aside><div class="brand">${icon('logo')}Takkie</div>
  <nav aria-label="Main">${primary.map(linkButton).join('')}${linkButton('lists')}</nav>
- <div class="space-nav"><div class="eyebrow">Spaces${act('page', '', 'settings', 'icon', 'spaces', 'Manage spaces')}</div><div class="space-options">${spaceOptions
+ <div class="space-nav"><div class="eyebrow">Spaces${spaceOptions.length ? act('page', '', 'settings', 'icon', 'spaces', 'Manage spaces') : ''}</div><div class="space-options">${spaceOptions
    .map(([key, label, s]) =>
      act(
        'scope',

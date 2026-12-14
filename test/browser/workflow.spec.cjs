@@ -385,6 +385,10 @@ test('review a working day, calendar and capture on one account with several lis
   await snap('focus');
   await expect(page.locator('.alternatives .count')).toHaveCSS('position', 'static');
   if (test.info().project.name === 'desktop') {
+    await expect(page.getByRole('button', { name: 'Manage spaces', exact: true })).toHaveCSS(
+      'color',
+      'rgb(222, 238, 231)',
+    );
     const rail = page.locator('.space-options');
     expect(await rail.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
   }

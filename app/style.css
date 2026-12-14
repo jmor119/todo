@@ -668,8 +668,8 @@ footer {
   }
   .bottom .count {
     position: absolute;
-    top: 0;
-    right: 3px;
+    top: 2px;
+    right: 4px;
     padding: 0 4px;
     font-size: 10px;
   }
@@ -1374,6 +1374,9 @@ button:disabled {
 .week-grid time {
   font-size: 12px;
 }
+.range time {
+  width: auto;
+}
 .range {
   display: flex;
   gap: 2px;
@@ -1744,10 +1747,16 @@ button:disabled {
   margin: 8px 0 0 13px;
 }
 .space-nav .icon {
+  color: #deeee7;
   width: 36px;
   min-width: 36px;
   min-height: 36px;
   justify-content: center;
+}
+.space-nav .icon:hover,
+.space-nav .icon:focus-visible {
+  color: white;
+  background: #2a594d;
 }
 .space-nav .icon svg {
   width: 17px;
@@ -1907,10 +1916,6 @@ aside .rail-end button svg {
   }
   .alternatives {
     padding-block: 0;
-  }
-  .bottom .count {
-    right: 4px;
-    top: 2px;
   }
   .bottom button {
     line-height: 1.2;
