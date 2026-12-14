@@ -224,7 +224,7 @@ test('one day across Personal and three organisations, with scoped actions and p
   await expect(page.locator('.slot .task-title')).toHaveText(events);
   await button('Capture').click();
   await page.locator('dialog textarea[name=title]').fill('Buy wrapping paper');
-  await page.getByLabel('Save in', { exact: true }).selectOption(tenants[2].id);
+  await page.getByRole('combobox', { name: 'Save in', exact: true }).selectOption(tenants[2].id);
   await button('Save to Inbox').click();
   await expect(button('Buy wrapping paper')).toBeVisible();
   expect(lists.get(tenants[2].id).items).toHaveLength(3);
@@ -233,9 +233,9 @@ test('one day across Personal and three organisations, with scoped actions and p
   await expect(page.getByRole('list', { name: 'Your organisations' }).getByRole('listitem')).toHaveCount(4);
   await button('Connections').click();
   await button('Add account').click();
-  await expect(page.getByLabel('Service', { exact: true })).toHaveValue('gmail');
+  await expect(page.getByRole('combobox', { name: 'Service', exact: true })).toHaveValue('gmail');
   await expect(page.getByRole('dialog')).not.toContainText('return.html');
-  await page.getByLabel('Service', { exact: true }).selectOption('gcal');
+  await page.getByRole('combobox', { name: 'Service', exact: true }).selectOption('gcal');
   await expect(page.getByRole('checkbox', { name: /calendars I own/ })).not.toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 });
