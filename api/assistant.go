@@ -118,6 +118,95 @@ type aiRequest struct {
 	Limit                                                     int
 	IDs                                                       []string
 }
+
+func validKey(key string) bool {
+	return len(key) >= 12 && len(key) <= 2048 && strings.IndexFunc(key, func(r rune) bool { return r < 33 || r > 126 }) < 0
+}
+
+// Discovery reads the provider's catalogue only. It never sends task data or stores a trial key.
+var catalogs = map[string]string{
+	"openai": "https://api.openai.com/v1/models",
+	"grok":   "https://api.x.ai/v1/models",
+	"gemini": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+	"claude": "https://api.anthropic.com/v1/models?limit=1000",
+	"local":  "http://127.0.0.1:11434/api/tags",
+	"llama":  "http://127.0.0.1:8081/v1/models",
+}
+var nonChat = regexp.MustCompile("(?i)(embedding|moderation|image|dall-e|whisper|audio|realtime|transcrib|tts|speech|video|sora|deep-research|computer-use|^babbage|^davinci|^veo-|^imagen-|native-audio|live-|robotics|music|rerank)")
+
+func (a *assistant) modelList(ctx context.Context, p, key string) (obj, error) {
+	endpoint := catalogs[p]
+	if endpoint == "" || localModel(p) && (!a.local || key != "") {
+		return nil, invalid
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
+	if err != nil {
+		return nil, unavailable
+	}
+	req.Header.Set("Accept", "application/json")
+	switch p {
+	case "claude":
+		req.Header.Set("x-api-key", key)
+		req.Header.Set("anthropic-version", "2023-06-01")
+	case "gemini":
+		req.Header.Set("x-goog-api-key", key)
+	case "local", "llama":
+	default:
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return nil, unavailable
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case 401, 403, 400:
+		return obj{"problem": "credentials"}, nil
+	case 429:
+		return obj{"problem": "busy"}, nil
+	case 200:
+	default:
+		return nil, unavailable
+	}
+	var page struct {
+		Data   []struct{ ID string }
+		Models []struct {
+			Name                       string
+			SupportedGenerationMethods []string
+		}
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
+	if err != nil || len(raw) > 2<<20 || json.Unmarshal(raw, &page) != nil {
+		return nil, unavailable
+	}
+	ids := []string{}
+	add := func(id string) {
+		if !modelName.MatchString(id) || key != "" && strings.Contains(id, key) || nonChat.MatchString(id) {
+			return
+		}
+		ids = append(ids, id)
+	}
+	switch p {
+	case "gemini", "local":
+		for _, m := range page.Models {
+			if p == "gemini" && !slices.Contains(m.SupportedGenerationMethods, "generateContent") {
+				continue
+			}
+			add(strings.TrimPrefix(m.Name, "models/"))
+		}
+	default:
+		for _, m := range page.Data {
+			add(m.ID)
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	if len(ids) > 1000 {
+		ids = ids[:1000]
+	}
+	return obj{"items": ids}, nil
+}
+
 type candidate struct {
 	ID       string `json:"-"`
 	Title    string `json:"title"`
@@ -200,7 +289,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 		row.Version = saved.Version
 		return e
 	}
-	if q.Action == "configure" || q.Action == "remove" || q.Action == "activate" {
+	if q.Action == "configure" || q.Action == "remove" || q.Action == "activate" || q.Action == "models" {
 		if !admin {
 			return nil, forbidden
 		}
@@ -210,6 +299,24 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 		}
 		prev, found := settings.Profiles[p]
 		switch q.Action {
+		case "models":
+			key := q.Key
+			if localModel(p) {
+				if key != "" {
+					return nil, invalid
+				}
+			} else if key == "" {
+				if !found || prev.Box == "" {
+					return nil, invalid
+				}
+				key, e = s.ai.open(ref+"/"+p, prev.Box)
+				if e != nil {
+					return nil, e
+				}
+			} else if !validKey(key) {
+				return nil, invalid
+			}
+			return s.ai.modelList(ctx, p, key)
 		case "remove":
 			if !found {
 				return nil, invalid
@@ -232,7 +339,7 @@ func (s service) assist(ctx context.Context, actor principal, r *http.Request) (
 					return nil, invalid
 				}
 			} else if q.Key != "" {
-				if len(q.Key) < 12 || len(q.Key) > 2048 || strings.IndexFunc(q.Key, func(r rune) bool { return r < 33 || r > 126 }) != -1 {
+				if !validKey(q.Key) {
 					return nil, invalid
 				}
 				prev.Box, e = s.ai.seal(ref+"/"+p, q.Key)

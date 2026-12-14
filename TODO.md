@@ -49,7 +49,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S16. Add opt-in, private incoming request alerts while the team is open and generic daily or weekly reminders in a background tab.
 - [x] S16. Reconcile overlapping grants. Test revocation, recipient privacy, opt-in Web Push and endpoint retirement.
 - [ ] S16. Test a real browser and Android device with notification permission, closed-app delivery and opt-out.
-- [x] S24–25. Combined private calendar snapshot across memberships, agenda, week and month views. Add category search, repeating next actions, matching alternatives and review prompts.
+- [x] S24–25. Combined private calendar across memberships with visible Day, Week, Month and Agenda controls. Check enabled sources on open and from Calendar, including pagination, private writes and disabled calendars. Add category search, repeating next actions, matching alternatives and review prompts.
 - [x] S31–32. Implement OAuth for multiple accounts, server-side encrypted grants, per-collection private space mappings and bounded mail, calendar, Jira and Go previews. Test with simulated APIs.
 - [x] S24–25, S31–32. Implement opt-in periodic online sync, repeat-event identity, private import, local conflict checks and confirmed Google Calendar writes. Test using simulated providers.
 - [x] S31–32. Enable Google source callbacks in test and production and pin each project's server secret. Show eligible services, let users grant access separately and open source selection after approval.
@@ -60,6 +60,7 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S35. Implement a scoped remote MCP pilot, OAuth consent and revocation, six read tools and three opt-in writes. Test code replay, private scopes, request idempotency, team removal and revoked writes.
 - [x] S35. Pair a desktop stdio host through browser consent. Use real test Firebase sign-in with an isolated loopback Go server, verify nine advertised tools, duplicate capture and revocation and remove the test account.
 - [x] S34. Check local Ollama with a synthetic list using `llama3.2:3b`. Validate suggestion, rank, cap rejection and unchanged list. Allow two minutes for local model loading.
+- [x] S34. Let owners enter a key, look up available models, select one and save. Exercise discovery with simulated provider APIs, including rejection, saved keys and replacing a trial key.
 - [x] S34. Optional per-model prices, daily token totals and cost estimates with missing usage surfaced. Test token arithmetic and owner-only access.
 - [ ] S34–35. Live cloud vendor tests, invoice reconciliation and broader MCP parity.
 - [x] S38. Optional Tally draft for completed tasks. Require actual minutes, produce a stable non-billable draft and leave submission to the user.

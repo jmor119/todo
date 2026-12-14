@@ -36,7 +36,7 @@ window.LoopsSources = function (ui) {
       card(
         'Connected accounts',
         hint(
-          'Signing in to Takkie only verifies your identity. Add a mail or calendar account here, approve access, then choose a label or calendar to preview privately.',
+          'Connect an account, then choose which calendars or inboxes to sync. Google sign-in alone doesn’t grant access.',
         ) +
           inline(
             btn('add', 'Add account', '', 'primary') +
@@ -44,8 +44,9 @@ window.LoopsSources = function (ui) {
               btn('sync', 'Sync now'),
           ) +
           hint(
-            'Enable sync per source. While this list is open, refresh private tasks every 10 minutes. Closed or missing items are never deleted automatically.',
-          ),
+            'Selected sources refresh when you open a list and every 10 minutes while it stays open. Missing events and tasks are kept for review.',
+          ) +
+          syncState(),
       ) + '<h2>Import a file</h2>'
     );
   }
@@ -84,7 +85,12 @@ window.LoopsSources = function (ui) {
     modal(
       'source-panel',
       'My accounts',
-      (rows || hint('No accounts connected in this list.')) +
+      hint(
+        'Managing ' +
+          esc(ui.current.lists[0].tenant.name || 'Personal') +
+          '. Switch lists above to manage other accounts.',
+      ) +
+        (rows || hint('No accounts connected in this list.')) +
         inline(btn('add', 'Add account')) +
         hint(
           'Use Choose source to refresh a private preview. Only selected records are imported. Disconnecting leaves saved tasks intact.',
@@ -92,7 +98,7 @@ window.LoopsSources = function (ui) {
       '',
     );
   }
-  function add() {
+  function add(preferred) {
     const enabled = Object.keys(names).filter((p) => book.available[p]);
     const missing = Object.keys(names).filter((p) => !book.available[p]);
     const ok = location.origin + '/return.html' === book.callback && window.BroadcastChannel;
@@ -119,12 +125,13 @@ window.LoopsSources = function (ui) {
     modal(
       'source-begin',
       'Add account',
-      pick(
-        'Service',
-        'provider',
-        enabled.map((p) => [p, names[p]]),
-        enabled[0],
-      ) +
+      hint('Private to you in ' + esc(ui.current.lists[0].tenant.name || 'Personal') + '.') +
+        pick(
+          'Service',
+          'provider',
+          enabled.map((p) => [p, names[p]]),
+          enabled.includes(preferred) ? preferred : enabled[0],
+        ) +
         '<p id="sourceHelp" aria-live="polite"></p>' +
         field('Private label (optional)', 'label', '', 'maxlength="60" placeholder="e.g. Work inbox"') +
         '<label class="check" hidden><input name="writable" type="checkbox" disabled>Allow changes to calendars I own. Ask me before each change.</label>' +
@@ -255,7 +262,10 @@ window.LoopsSources = function (ui) {
         hint(
           'Only enable this for sources you want imported, including titles of new emails. Automatic changes never publish or complete tasks.',
         ) +
-        inline(btn('save', 'Save mapping')),
+        inline(
+          (link.provider === 'gcal' ? btn('enableCalendar', 'Sync this calendar', '', 'primary') : '') +
+            btn('save', 'Save mapping'),
+        ),
       'Preview items',
     );
     routeFields(document.querySelector('#sheet [name=collection]'));
@@ -276,7 +286,16 @@ window.LoopsSources = function (ui) {
         spaces,
       });
       if (!ok()) return;
-      if (action === 'route') return manage(result);
+      if (action === 'route') {
+        if (document.querySelector('#sheet [name=auto]')?.checked) {
+          const gcal = link.provider === 'gcal';
+          ui.close();
+          job = null;
+          return sync(false, gcal);
+        }
+        if (link.provider === 'gcal') status('Calendar selection saved. Sync is off for this calendar.');
+        return manage(result);
+      }
       book.version = result.version;
       page = { ...result, spaces, collection };
       const rows = page.items
@@ -339,13 +358,21 @@ window.LoopsSources = function (ui) {
   }
   function click(action, id) {
     if (action === 'sync') return sync(false);
+    if (action === 'syncCalendars') return sync(false, true);
+    if (action === 'enableCalendar') {
+      document.querySelector('#sheet [name=auto]').checked = true;
+      return read('route');
+    }
     if (action === 'publish') return beginPublish(id);
-    if (action === 'manage' || action === 'add')
+    if (action === 'manage' || action === 'add' || action === 'addCalendar')
       return run(async (store, ok) => {
         const res = await store.connections();
         if (!ok()) return;
         book = res;
-        if (action === 'add') add();
+        if (action === 'addCalendar') {
+          if (!book.available.gcal) return flash('Google Calendar is unavailable for this list.');
+          add('gcal');
+        } else if (action === 'add') add();
         else manage(book);
       });
     if (action === 'save') return read('route');
@@ -390,81 +417,177 @@ window.LoopsSources = function (ui) {
       }, 'Private import saved. No external changes made.');
     }
   }
-  function sync(quiet = false) {
-    if (!ui.current.idle || busy || navigator.onLine === false) return;
-    return run(async (store, ok) => {
-      const current = ui.current.data;
-      const data = await store.connections();
-      if (!ok() || !ui.current.idle || ui.current.data !== current) return;
-      const sets = [];
-      let failed = 0,
-        incomplete = 0;
-      for (const source of data.links) {
-        for (const [folder, spaces] of Object.entries(source.routes || {})) {
-          if (!source.auto?.[folder]) continue;
-          let cursor = '';
-          const rows = [];
-          const seen = new Set();
-          try {
-            for (let i = 0; i < (source.provider === 'gmail' ? 2 : 6); i++) {
-              if (!ok() || !ui.current.idle || ui.current.data !== current) return;
-              const packet = await store.connections({
-                action: 'preview',
-                version: data.version,
-                id: source.id,
-                collection: folder,
-                cursor,
-              });
-              data.version = packet.version;
-              rows.push(...packet.items);
-              cursor = packet.cursor;
-              if (!packet.more || !cursor || seen.has(cursor)) break;
-              seen.add(cursor);
+  // Track only this signed-in view. A list switch, sign-out or an open editor invalidates a pending save.
+  let job,
+    checkedAt = 0,
+    syncText = 'Checking calendar connections…';
+  function resetSync() {
+    job = null;
+    checkedAt = 0;
+    syncText = 'Checking calendar connections…';
+  }
+  function syncState() {
+    return '<span class="sync-text" role="status" data-sync>' + esc(syncText) + '</span>';
+  }
+  function status(text) {
+    syncText = text;
+    for (const el of document.querySelectorAll('[data-sync]')) el.textContent = text;
+  }
+  function refreshIfDue() {
+    if (Date.now() - checkedAt > 600000) return sync(true);
+  }
+  async function sync(quiet = false, calendarsOnly = false) {
+    if (job || (busy && !quiet)) return;
+    if (navigator.onLine === false) {
+      status('Offline. Reconnect to sync.');
+      return;
+    }
+    if (!ui.current.idle || (quiet && document.hidden)) return;
+    const session = ui.current.store;
+    const token = (job = {});
+    const active = () => job === token && ui.current.store === session;
+    const ready = () => active() && ui.current.idle;
+    let enabled = 0,
+      calendars = 0,
+      linked = 0,
+      changed = 0,
+      conflicts = 0,
+      limited = 0,
+      interrupted = false;
+    const failed = new Set();
+    status('Syncing…');
+    try {
+      for (const part of ui.current.lists) {
+        if (!ready()) {
+          interrupted = true;
+          break;
+        }
+        const { store, tenant } = part,
+          base = part.data;
+        let info;
+        try {
+          info = await store.connections();
+        } catch {
+          failed.add(tenant.name);
+          continue;
+        }
+        if (!ready()) {
+          interrupted = true;
+          break;
+        }
+        const sets = [];
+        for (const source of info.links) {
+          if (source.provider === 'gcal') linked++;
+          else if (calendarsOnly) continue;
+          for (const [folder, spaces] of Object.entries(source.routes || {})) {
+            if (!source.auto?.[folder]) continue;
+            enabled++;
+            if (source.provider === 'gcal') calendars++;
+            let cursor = '';
+            const rows = [],
+              seen = new Set();
+            try {
+              for (let i = 0; i < (source.provider === 'gmail' ? 2 : 6); i++) {
+                if (!ready()) {
+                  interrupted = true;
+                  break;
+                }
+                const packet = await store.connections({
+                  action: 'preview',
+                  version: info.version,
+                  id: source.id,
+                  collection: folder,
+                  cursor,
+                });
+                info.version = packet.version;
+                rows.push(...(packet.items || []));
+                cursor = packet.cursor || '';
+                if (!packet.more) {
+                  cursor = '';
+                  break;
+                }
+                if (!cursor || seen.has(cursor)) {
+                  limited++;
+                  cursor = '';
+                  break;
+                }
+                seen.add(cursor);
+              }
+              if (cursor) limited++;
+              if (!interrupted) sets.push({ source, folder, spaces: spaces || [], rows });
+            } catch {
+              failed.add(tenant.name + ' / ' + source.label);
             }
-            if (cursor) incomplete++;
-            sets.push({ source, folder, spaces: spaces || [], rows });
-          } catch {
-            failed++;
           }
         }
-      }
-      if (!ok() || !ui.current.idle || ui.current.data !== current) return;
-      if (!sets.length) {
-        if (!quiet || failed)
-          flash(
-            failed
-              ? 'Reconnect the unavailable sources and try again.'
-              : 'Choose a source, enable sync and save its mapping first.',
+        if (!ready()) {
+          interrupted = true;
+          break;
+        }
+        if (!sets.length) continue;
+        const actual = store === session ? ui.current.data : part.data;
+        if (actual !== base) {
+          interrupted = true;
+          continue;
+        }
+        const draft = structuredClone(base);
+        let count = 0;
+        for (const set of sets) {
+          try {
+            const stats = D.syncRows(draft, set.source, set.folder, set.spaces, set.rows);
+            count += stats.added + stats.updated;
+            conflicts += stats.conflicts;
+          } catch {
+            failed.add(tenant.name + ' / ' + set.source.label);
+          }
+        }
+        if (count) {
+          const saved = await commit(
+            (d) => {
+              d.items = draft.items;
+            },
+            '',
+            null,
+            store === session ? null : part,
           );
+          if (saved) changed += count;
+          else failed.add(tenant.name);
+        }
+      }
+      if (!active()) return;
+      if (interrupted) {
+        status('Paused while editing. Select Sync now to retry.');
         return;
       }
-      const apply = (d) => {
-        let added = 0,
-          updated = 0,
-          conflicts = 0;
-        for (const { source, folder, spaces, rows } of sets) {
-          const stats = D.syncRows(d, source, folder, spaces, rows);
-          added += stats.added;
-          updated += stats.updated;
-          conflicts += stats.conflicts;
-        }
-        return { added, updated, conflicts };
-      };
-      const { added, updated, conflicts } = apply(structuredClone(current));
-      const report =
-        added +
-        ' new · ' +
-        updated +
-        ' updates' +
-        (conflicts ? ' · ' + conflicts + ' conflicts to review in Preview items' : '') +
-        (failed ? ' · ' + failed + ' sources unavailable' : '') +
-        (incomplete ? ' · Limited to recent results' : '');
-      if (added || updated)
-        return commit((d) => {
-          apply(d);
-        }, report);
-      if (!quiet || conflicts || failed) flash(report);
-    });
+      checkedAt = Date.now();
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const message = failed.size
+        ? 'Could not sync ' + [...failed].join(', ') + '. Check Connections and retry.'
+        : calendars
+          ? calendars + ' calendar' + (calendars === 1 ? '' : 's') + ' synced at ' + time
+          : linked
+            ? 'Choose a calendar and turn on sync.'
+            : 'No calendars connected.';
+      status(
+        message +
+          (conflicts ? ' ' + conflicts + ' conflicts to review.' : '') +
+          (limited ? ' Some results were limited.' : ''),
+      );
+      if (!quiet || failed.size || conflicts)
+        flash(
+          failed.size
+            ? message
+            : enabled
+              ? changed + ' changes saved' + (conflicts ? ' · ' + conflicts + ' conflicts to review' : '')
+              : calendarsOnly
+                ? message
+                : 'Choose a source and enable sync first.',
+        );
+    } catch {
+      if (active()) status('Sync failed. Check Connections and retry.');
+    } finally {
+      if (active()) job = null;
+    }
   }
   let write;
   function beginPublish(id) {
@@ -593,5 +716,5 @@ window.LoopsSources = function (ui) {
       }, 'Saved to Google Calendar.');
     });
   }
-  return { overview, clear, click, submit, routeFields, sync };
+  return { overview, clear, click, submit, routeFields, sync, syncState, resetSync, refreshIfDue };
 };

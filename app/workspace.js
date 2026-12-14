@@ -164,24 +164,44 @@ window.LoopsWorkspace = function (ui) {
     ai = info;
     const rows = Object.keys(providers)
       .filter((p) => !['local', 'llama'].includes(p) || info.local)
+      .sort(
+        (a, b) =>
+          Number(b === info.active) - Number(a === info.active) ||
+          Number(!!info.models[b]) - Number(!!info.models[a]),
+      )
       .map((p) => {
-        const model = info.models[p];
-        const status = model ? esc(model) + (p === info.active ? ' · Active' : '') : 'No model configured';
+        const model = info.models[p],
+          active = p === info.active;
+        const mark = { openai: 'O', claude: 'C', grok: 'x', gemini: 'G', local: 'Ol', llama: 'L' }[p];
         const controls = info.admin
-          ? inline(
-              btn('config', model ? 'Edit' : 'Configure', p) +
-                (model && p !== info.active ? btn('activate', 'Use this model', p) : '') +
-                (model ? btn('forget', 'Remove', p, 'danger link') : ''),
-            )
+          ? '<div class="controls">' +
+            (model && !active ? btn('activate', 'Use model', p, 'soft') : '') +
+            act(
+              'ws-config',
+              model ? 'Manage' : 'Connect',
+              '',
+              '',
+              p,
+              (model ? 'Manage ' : 'Connect ') + providers[p],
+            ) +
+            '</div>'
           : '';
         return (
-          '<section class="provider"><b>' +
+          '<div class="model-row"><span class="provider-icon ' +
+          p +
+          '" aria-hidden="true">' +
+          mark +
+          '</span><div class="grow"><b>' +
           providers[p] +
-          '</b><small>' +
-          status +
-          '</small>' +
+          '</b>' +
+          (active ? '<span class="live-model">Active</span>' : '') +
+          '<small>' +
+          esc(
+            model || (info.admin ? (isLocal(p) ? 'On this computer' : 'API key required') : 'Not connected'),
+          ) +
+          '</small></div>' +
           controls +
-          '</section>'
+          '</div>'
         );
       })
       .join('');
@@ -226,65 +246,84 @@ window.LoopsWorkspace = function (ui) {
           '</small></div>',
       )
       .join('');
+    const personal = ui.current.store.tenant === 'personal';
+    const account = ui.current.tenants.find((t) => t.id === ui.current.store.tenant)?.name;
     modal(
       'ws-panel',
       'AI settings',
       hint(
-        ui.current.store.tenant === 'personal'
-          ? 'Private to this account.'
-          : 'The owner manages keys and the request limit for this organisation.',
+        personal
+          ? 'Personal settings. Choose a provider for your private list.'
+          : esc(account) +
+              ' · ' +
+              (info.admin
+                ? 'Changes apply to everyone in this organisation.'
+                : 'Only the organisation owner can change providers.'),
       ) +
-        '<div class="usage"><strong>' +
+        '<div class="model-list">' +
+        rows +
+        '</div>' +
+        '<div class="usage"><span>Requests today</span><b>' +
         info.used +
         ' of ' +
         info.limit +
-        '</strong> requests today · resets at midnight UTC</div>' +
-        cost +
-        rows +
-        (log ? '<details><summary>Recent activity</summary>' + log + '</details>' : '') +
+        '</b></div>' +
+        '<small>' +
+        (info.limit === 0 ? 'Requests are paused.' : info.used >= info.limit ? 'Daily limit reached. ' : '') +
+        'Resets at midnight UTC.</small>' +
+        (cost || log ? '<details><summary>Usage and activity</summary>' + cost + log + '</details>' : '') +
         hint(
-          'Suggestions are optional. Stored keys are encrypted on the server. Requests can incur provider charges, even on timeout.',
+          'Takkie shows you what will be sent before each suggestion. Your provider may charge for requests.',
         ),
       '',
     );
   }
+  const isLocal = (p) => ['local', 'llama'].includes(p);
   function aiConfig(p) {
     if (!ai.admin || !Object.hasOwn(providers, p)) return;
-    const existing = ai.models[p];
+    const existing = ai.models[p],
+      local = isLocal(p);
+    const name = ui.current.tenants.find((t) => t.id === ui.current.store.tenant)?.name;
     modal(
       'ws-config',
       providers[p],
-      field(
-        'Model ID',
-        'model',
-        existing,
-        'required autofocus maxlength="100" placeholder="' + esc(hints[p]) + '"',
-      ) +
-        (['local', 'llama'].includes(p)
-          ? hint(
-              p === 'local'
-                ? 'Uses Ollama at 127.0.0.1:11434. No cloud fallback.'
-                : 'Uses llama.cpp at 127.0.0.1:8081. No cloud fallback.',
-            )
+      btn('providers', 'All providers', '', 'link back') +
+        '<p class="ai-destination">For ' +
+        esc(name || 'Personal') +
+        '</p>' +
+        (local
+          ? hint('Lists models installed on this computer. Start ' + providers[p] + ' before connecting.')
           : field(
-              existing ? 'Replacement API key · leave blank to keep' : 'API key',
+              existing ? 'API key saved' : 'API key',
               'apiKey',
               '',
-              'type="password" autocomplete="new-password" maxlength="2048" minlength="12" ' +
-                (existing ? '' : 'required'),
-            )) +
+              'type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="2048" minlength="12" placeholder="' +
+                (existing ? 'Leave blank to use the saved key' : 'Paste your ' + providers[p] + ' key') +
+                '" ' +
+                (existing ? '' : 'required autofocus'),
+            ) +
+            '<small>Sent to ' +
+            providers[p] +
+            ' to list models. Saved keys are encrypted.</small>') +
+        '<div class="find-models">' +
+        btn('discover', existing || local ? 'Refresh models' : 'Find models', p, 'primary') +
+        '<small role="status" id="modelStatus"></small></div>' +
+        '<div id="modelChoice"></div>' +
+        btn('manual', 'Enter a model ID manually', p, 'link manual-model') +
+        '<details class="ai-options"><summary>Daily limit' +
+        (local ? '' : ' and pricing') +
+        '</summary>' +
         field(
-          'Daily request limit across all models',
+          'Daily requests across all providers',
           'limit',
           ai.limit,
           'type="number" min="0" max="500" required',
         ) +
-        hint(
-          'Set the limit to zero to pause requests. Saving selects this model for the current account or organisation.',
-        ) +
-        (['local', 'llama'].includes(p)
+        '<small>Set to zero to pause requests.</small>' +
+        (local
           ? ''
-          : field(
+          : '<div class="fields">' +
+            field(
               'Input USD per million tokens',
               'inputRate',
               ai.rates?.[p]?.input ?? '',
@@ -295,13 +334,127 @@ window.LoopsWorkspace = function (ui) {
               'outputRate',
               ai.rates?.[p]?.output ?? '',
               'type="number" min="0" max="100000" step="any"',
-            )) +
-        hint(
-          'Enter both optional prices for an estimate. Cached tokens, discounts and extra charges can change your invoice.',
-        ),
+            ) +
+            '</div><small>Optional. Add both rates to estimate costs.</small>') +
+        '</details>' +
+        (existing ? btn('forget', 'Remove ' + providers[p], p, 'danger link') : ''),
       'Save and activate',
       p,
     );
+    const form = sheet.querySelector('form');
+    const invalidate = () => {
+      form.querySelector('#modelChoice').replaceChildren();
+      form.querySelector('#modelStatus').textContent = '';
+      form.querySelector('[type=submit]').disabled = true;
+      form.querySelector('[data-action=ws-discover]').className = 'primary';
+    };
+    invalidate();
+    form.elements.apiKey?.addEventListener('input', invalidate);
+    form.elements.apiKey?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        discover(p);
+      }
+    });
+    if (existing || local) return discover(p);
+  }
+  function modelChoice(p, items) {
+    const form = sheet.querySelector('form');
+    const current = ai.models[p] || '';
+    const choice = form.querySelector('#modelChoice');
+    const submit = form.querySelector('[type=submit]');
+    if (!items) {
+      choice.innerHTML = field(
+        'Model ID',
+        'model',
+        current,
+        'required maxlength="100" placeholder="' + esc(hints[p]) + '"',
+      );
+      submit.disabled = false;
+      form.elements.model.focus();
+    } else {
+      const selected = items.includes(current) ? current : items.length === 1 ? items[0] : '';
+      choice.innerHTML =
+        (items.length > 8
+          ? field(
+              'Filter models',
+              'filterModels',
+              '',
+              'type="search" autocomplete="off" placeholder="Search by name"',
+            )
+          : '') + pick('Model', 'model', [['', 'Choose a model'], ...items.map((id) => [id, id])], selected);
+      const select = form.elements.model;
+      select.required = true;
+      const check = () => {
+        submit.disabled = !select.value;
+      };
+      select.addEventListener('change', check);
+      form.elements.filterModels?.addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase().trim(),
+          prev = select.value;
+        const candidates = items.filter((i) => i.toLowerCase().includes(query));
+        select.replaceChildren(
+          new Option(candidates.length ? 'Choose a model' : 'No matches', ''),
+          ...candidates.map((id) => new Option(id, id)),
+        );
+        select.value = candidates.includes(prev) ? prev : '';
+        check();
+      });
+      check();
+      if (
+        document.activeElement === form.querySelector('[data-action=ws-discover]') ||
+        document.activeElement === form.elements.apiKey
+      )
+        select.focus();
+    }
+    form.querySelector('[data-action=ws-discover]').className = 'soft';
+  }
+  function discover(p) {
+    const form = sheet.querySelector('form');
+    if (!ai?.admin || form.dataset.mode !== 'ws-config' || form.dataset.id !== p || busy) return;
+    const input = form.elements.apiKey;
+    const key = input?.value.trim() || '';
+    if (input && ((!key && !ai.models[p]) || (key && key.length < 12))) {
+      ui.error(Error('Enter a complete ' + providers[p] + ' API key.'));
+      input.focus();
+      return;
+    }
+    const trigger = form.querySelector('[data-action=ws-discover]'),
+      status = form.querySelector('#modelStatus');
+    form.querySelector('#error').textContent = '';
+    form.querySelector('#modelChoice').replaceChildren();
+    form.querySelector('[type=submit]').disabled = true;
+    trigger.disabled = true;
+    if (input) input.readOnly = true;
+    status.textContent = 'Looking for models…';
+    return run(async (store, ok) => {
+      try {
+        const result = await store.ai({ action: 'models', provider: p, key, version: ai.version });
+        if (!ok() || !form.isConnected) return;
+        if (result.problem === 'credentials')
+          throw Error('Check the API key and its permission to list models.');
+        if (result.problem === 'busy') throw Error('The provider is busy. Try again shortly.');
+        if (!result.items?.length)
+          throw Error(
+            isLocal(p)
+              ? 'No models found. Start a local model, then refresh.'
+              : 'No chat models found. Check your account or enter a model ID.',
+          );
+        modelChoice(p, result.items);
+        status.textContent =
+          result.items.length === 1 ? '1 model found' : result.items.length + ' models found';
+      } catch (e) {
+        if (!ok() || !form.isConnected) return;
+        status.textContent = '';
+        if (ai.models[p]) modelChoice(p);
+        throw e;
+      } finally {
+        if (form.isConnected) {
+          trigger.disabled = false;
+          if (input) input.readOnly = false;
+        }
+      }
+    });
   }
   async function applyAI(values) {
     return run(async (store, ok) => {
@@ -796,6 +949,9 @@ window.LoopsWorkspace = function (ui) {
         if (ok()) aiPanel(out);
       });
     if (action === 'config') return aiConfig(id);
+    if (action === 'discover') return discover(id);
+    if (action === 'providers' && !busy) return aiPanel(ai);
+    if (action === 'manual' && !busy) return modelChoice(id);
     if (action === 'activate') return applyAI({ action, provider: id });
     if (action === 'forget')
       return modal(
@@ -986,7 +1142,8 @@ window.LoopsWorkspace = function (ui) {
       });
     if (mode === 'ws-close-room') return teamAction('closeRoom', id);
     if (mode === 'ws-config') {
-      f.elements.apiKey && (f.elements.apiKey.value = '');
+      if (busy || !v.model?.trim()) return;
+      if (f.elements.apiKey) f.elements.apiKey.value = '';
       return applyAI({
         action: 'configure',
         provider: id,

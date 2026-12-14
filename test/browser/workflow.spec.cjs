@@ -1,4 +1,12 @@
 const { test, expect } = require('@playwright/test');
+async function preview(page, name) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  if (process.env.CI)
+    await page.screenshot({
+      path: 'build/ux/' + test.info().project.name + '-' + name + '.png',
+      scale: 'css',
+    });
+}
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-14T09:00:00Z'));
   let list = null;
@@ -21,6 +29,8 @@ test.beforeEach(async ({ page }) => {
         json: { email, tenants: [{ id: 'personal', name: 'Personal', role: 'private' }] },
       });
     if (req.headers()['x-loops-tenant'] !== 'personal') return route.fulfill({ status: 403 });
+    if (path === '/api/v1/connections')
+      return route.fulfill({ json: { links: [], version: 'a', available: {} } });
     if (path === '/api/v1/ai') {
       if (req.method() === 'GET')
         return route.fulfill({
@@ -34,6 +44,8 @@ test.beforeEach(async ({ page }) => {
             used: 0,
           },
         });
+      if (req.postDataJSON().action === 'models')
+        return route.fulfill({ json: { items: ['sample-fast', 'sample-pro'] } });
       return route.fulfill({ json: { suggestion: 'Call Sam about the invoice' } });
     }
     if (req.method() === 'PUT') list = req.postDataJSON().data;
@@ -99,6 +111,31 @@ test('offline shell hides the private list and excludes API traffic', async ({ p
   await expect(page.getByText('Buy milk')).toHaveCount(0);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
   expect(await page.evaluate(async () => !!(await caches.match('/api/v1/list')))).toBe(false);
+});
+test('provider setup accepts Enter and requires a model before saving', async ({ page }) => {
+  await page.goto('/');
+  await preview(page, 'sign-in');
+  await signIn(page);
+  const button = (name) => page.getByRole('button', { name, exact: true }).first();
+  await button('Settings').click();
+  await button('AI settings').click();
+  await expect(button('Connect Claude')).toBeVisible();
+  await preview(page, 'providers');
+  await button('Connect Claude').click();
+  const key = page.locator('dialog input[name=apiKey]');
+  await key.fill('test-placeholder-only');
+  const save = button('Save and activate');
+  await expect(save).toBeDisabled();
+  await key.press('Enter');
+  const model = page.getByRole('combobox', { name: 'Model', exact: true });
+  await expect(model).toBeVisible();
+  await expect(save).toBeDisabled();
+  await model.selectOption('sample-fast');
+  await expect(save).toBeEnabled();
+  await preview(page, 'models');
+  await key.fill('test-changed-value');
+  await expect(model).toHaveCount(0);
+  await expect(save).toBeDisabled();
 });
 test('AI clarification is previewed and requires a decision', async ({ page }) => {
   await page.goto('/');
@@ -215,9 +252,19 @@ test('one day across Personal and three organisations, with scoped actions and p
   const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
   await expect(picker).toHaveValue('all');
   await expect(page.locator('.slot .task-title')).toHaveText(events);
+  await preview(page, 'today');
   await button('Calendar').click();
   await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible();
   await expect(page.locator('.slot .task-title')).toHaveText(events);
+  await button('Week').click();
+  await expect(page.locator('.week-grid .task-title')).toHaveText(events);
+  await preview(page, 'week');
+  await button('Month').click();
+  await expect(page.locator('.month-grid .is-today .diary-chip')).toHaveCount(3);
+  await preview(page, 'month');
+  await page.locator('.month-grid .is-today').click();
+  await expect(button('Day')).toHaveAttribute('aria-pressed', 'true');
+  await button('Agenda').click();
   await picker.selectOption(tenants[1].id);
   await expect(page.locator('.slot .task-title')).toHaveText(['Work meeting']);
   await picker.selectOption('all');

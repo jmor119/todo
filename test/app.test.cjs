@@ -102,7 +102,12 @@ async function open(t, saved = null, signedOut = false, google = false) {
       if (body.action === 'invite') return Response.json({ code: 'single-use-code' });
       return Response.json({ email, tenants: fixture.tenants });
     }
-    if (url.endsWith('/connections')) return Response.json(fixture.source(body));
+    if (url.endsWith('/connections'))
+      return Response.json(
+        fixture.source
+          ? fixture.source(body, req.headers['X-Loops-Tenant'])
+          : { links: [], available: {}, version: '' },
+      );
     if (url.endsWith('/ai') || url.endsWith('/team')) {
       if (!fixture.workspace && url.endsWith('/team') && req.method === 'GET')
         return Response.json({ me: 'a', members: [], items: [] });
@@ -465,10 +470,10 @@ test('All organisations combines Today, Calendar and lists while keeping writes 
   assert.deepEqual(titles(), expected);
   await a.click('Calendar', 'aside');
   assert.deepEqual(titles(), expected);
-  a.set('calendarView', 'week');
+  await a.click('Week');
   a.set('tenant', '1'.repeat(32));
   await tick();
-  assert.equal(a.field('calendarView').value, 'week');
+  assert.equal(a.d.querySelector('.modes [aria-pressed=true]').textContent, 'Week');
   assert.deepEqual(titles(), ['Work call']);
   assert(!a.d.body.textContent.includes('Finish team work'));
   a.set('tenant', 'all');
@@ -588,6 +593,13 @@ test('AI setup is scoped, preview is explicit and the user saves the suggestion'
   a.fixture.workspace = (url, method, body, tenant) => {
     assert.equal(tenant, 'personal');
     if (method === 'GET') return info;
+    if (body.action === 'models') {
+      assert.equal(body.provider, 'claude');
+      assert(!body.ids);
+      if (body.key === 'wrong-credential') return { problem: 'credentials' };
+      assert.equal(body.key, info.active ? '' : 'synthetic-value');
+      return { items: ['sample-model', 'other-model'] };
+    }
     if (body.action === 'configure') {
       assert.equal(body.key, 'synthetic-value');
       info.active = 'claude';
@@ -605,11 +617,24 @@ test('AI setup is scoped, preview is explicit and the user saves the suggestion'
   await a.click('Settings');
   await a.click('AI settings');
   a.d.querySelector('[data-action="ws-config"][data-id="claude"]').click();
-  a.set('model', 'sample-model');
+  assert(!a.d.querySelector('[name=model]'));
+  a.set('apiKey', 'wrong-credential');
+  await a.click('Find models');
+  a.has('Check the API key');
   a.set('apiKey', 'synthetic-value');
+  await a.click('Find models');
+  a.has('2 models found');
+  assert.equal(info.active, '');
+  a.set('model', 'sample-model');
   await a.click('Save and activate');
   a.has('sample-model');
   assert(!a.d.body.innerHTML.includes('synthetic-value'));
+  a.d.querySelector('[data-action="ws-config"][data-id="claude"]').click();
+  await tick();
+  assert.equal(a.field('apiKey').value, '');
+  assert.equal(a.field('model').value, 'sample-model');
+  a.set('apiKey', 'different-value');
+  assert(!a.d.querySelector('[name=model]'));
   await a.click('Close');
   await a.click('Capture');
   a.set('title', 'Quote');
@@ -684,6 +709,102 @@ test('guided sweep saves passes, plans and checklists with an actionable outcome
   await tick();
   assert.match(a.state().projects[0].checklist, /^\[x\]/);
 });
+test('combined calendar sync runs on open, follows pages, keeps list ownership and ignores disabled sources', async (t) => {
+  const a = await open(t, null, true),
+    org = '3'.repeat(32),
+    D = require('../app/domain.js');
+  const now = new Date();
+  now.setHours(11, 0, 0, 0);
+  a.fixture.tenants.push({ id: org, name: 'Studio', role: 'owner' });
+  a.fixture.lists[org] = JSON.stringify(D.blank());
+  const previews = [];
+  let revised = false;
+  a.fixture.source = (body, tenant) => {
+    const link = {
+      provider: 'gcal',
+      label: 'Diary',
+      id: 'a'.repeat(32),
+      routes: { main: [], off: [] },
+      auto: { main: true, off: false },
+    };
+    if (!body.action) return { links: [link], version: 'v1' };
+    previews.push([tenant, body.collection, body.cursor]);
+    if (!body.cursor) return { items: [], more: true, cursor: 'more', version: 'v2' };
+    assert.equal(body.version, 'v2');
+    return {
+      items: [
+        {
+          title: tenant === 'personal' ? 'Home' : revised ? 'New time' : 'Studio call',
+          key: 'c'.repeat(64),
+          remoteId: 'meeting',
+          etag: revised ? 'b' : 'a',
+          start: now.toISOString(),
+          minutes: 30,
+        },
+      ],
+      more: false,
+      version: 'v3',
+    };
+  };
+  Object.defineProperty(a.d, 'hidden', { value: false });
+  await a.login();
+  assert.deepEqual(previews, [
+    ['personal', 'main', ''],
+    ['personal', 'main', 'more'],
+    [org, 'main', ''],
+    [org, 'main', 'more'],
+  ]);
+  assert.deepEqual(
+    [...a.d.querySelectorAll('.slot .task-title')].map((el) => el.textContent),
+    ['Home', 'Studio call'],
+  );
+  await a.click('Calendar', 'aside');
+  a.has('2 calendars synced');
+  await a.click('Week');
+  assert.equal(a.d.querySelectorAll('.week-day').length, 7);
+  assert.equal(a.d.querySelectorAll('.week-grid .task-title').length, 2);
+  await a.click('Month');
+  assert.equal(a.d.querySelectorAll('.diary-chip').length, 2);
+  a.d.querySelector('.month-grid .is-today').click();
+  assert.equal(a.d.querySelector('.modes [aria-pressed=true]').textContent, 'Day');
+  revised = true;
+  await a.click('Sync now');
+  a.has('New time');
+  assert.deepEqual(
+    JSON.parse(a.fixture.lists[org]).items.map((i) => i.title),
+    ['New time'],
+  );
+  assert.deepEqual(
+    JSON.parse(a.fixture.lists.personal).items.map((i) => i.title),
+    ['Home'],
+  );
+});
+test('calendar mapping starts private sync immediately only on request', async (t) => {
+  const a = await open(t);
+  const link = { id: 'a'.repeat(32), provider: 'gcal', label: 'Diary', routes: {}, auto: {} };
+  let previews = 0;
+  a.fixture.source = (body) => {
+    if (body.action === 'collections') return { collections: [{ id: 'main', name: 'Work' }], version: 'v1' };
+    if (body.action === 'route') {
+      link.routes[body.collection] = body.spaces;
+      link.auto[body.collection] = body.auto;
+    }
+    if (body.action === 'preview') {
+      previews++;
+      return { items: [], more: false, version: 'v2' };
+    }
+    return { links: [link], version: 'v1' };
+  };
+  await a.click('Calendar', 'aside');
+  await a.click('Sync now');
+  a.has('turn on sync');
+  await a.click('Manage accounts');
+  await a.click('Choose source');
+  assert.equal(previews, 0);
+  await a.click('Sync this calendar');
+  assert.equal(previews, 1);
+  a.has('1 calendar synced');
+});
 test('combined calendar includes personal events privately and clears after switching lists', async (t) => {
   const a = await open(t);
   await a.click('Calendar');
@@ -699,7 +820,7 @@ test('combined calendar includes personal events privately and clears after swit
   assert(!a.d.body.textContent.includes('Home meeting'));
   await a.click('Combine my calendars');
   a.has('Home meeting');
-  a.set('calendarView', 'month');
+  await a.click('Month');
   assert(a.d.querySelectorAll('.month-grid button').length >= 28);
   await a.click('Current list only');
   assert(!a.d.body.textContent.includes('Home meeting'));

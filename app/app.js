@@ -5,6 +5,8 @@
       'M9 3l1-2h4l1 2 2 1 2-.5 2 3.5-1.5 2v2l2 1-1 4-2.5.2-1.5 1.6.2 2.3L13 22l-1.5-2h-2L8 21l-3-2 1-2.5L4.5 15 2 14.5V10l2.5-.5L6 7.5 5 5l3-2zM15 11.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
     teams:
       'M15 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m2 3a4 4 0 0 1 4 4v2',
+    back: 'M15 5l-7 7 7 7',
+    forward: 'M9 5l7 7-7 7',
     sharing: 'M5 11V7a7 7 0 0 1 14 0v4M3 11h18v10H3zM12 15v2',
     logo: 'M19 5a9.4 9.4 0 1 0 2.4 9M8 11l4 4L22 5',
     today:
@@ -51,6 +53,24 @@
       .replaceAll("'", '&#39;');
   const icon = (k) =>
     `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${glyphs[k] || glyphs.note}"/></svg>`;
+  // Takkie's walk, shared by the sign-in page and the daily planner.
+  const walk = `<svg class="walk" aria-hidden="true" viewBox="0 0 460 230" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="340" cy="83" r="48" fill="#ffb197"/>
+    <path fill="#b4e0ce" d="M0 135Q64 154 155 130T298 102T460 58V230H0Z"/>
+    <path fill="#7cc4a7" d="M0 112C118 113 218 193 320 144Q394 114 460 116V230H0Z"/>
+    <path fill="#44987f" d="M0 177Q72 198 225 161T460 165V230H0Z"/>
+    <path fill="#f8e6bf" d="M460 147Q390 155 394 171C404 192 240 200 201 230H55C138 188 396 182 369 170Q363 155 460 147Z"/>
+    <g fill="#176252"><path d="M12 173L54 73L89 173H61V190H50V173ZM67 180L98 114L123 180H101V193H93V180ZM390 146L419 72L447 146H423V159H415V146Z"/></g>
+    <g fill="#123e38" transform="translate(216 124)">
+      <path d="M21 38Q-6 35 0 12Q4 8 7 13Q9 29 29 29L65 29L76 11Q77-1 85 4Q94-1 98 11L111 13Q117 24 99 27L87 27Q86 44 73 50L87 65Q88 70 77 68L58 52H38L21 69H10Q8 66 14 63L22 49Q17 43 21 38Z"/>
+      <path d="M32 44L39 62Q48 64 45 68H34L22 48ZM68 45L60 62Q68 62 66 68H52L54 46Z"/>
+      <path fill="#34695c" d="M84 5Q67 9 70 23Q84 29 84 5Z"/>
+      <circle cx="94" cy="11" r="1.8" fill="#fff"/>
+      <path d="M71 21l16 10" stroke="#ffab90" stroke-width="5"/>
+    </g>
+    <path d="M207 54q7-1 12 6q3-7 10-9M178 81q6-1 10 4q3-6 9-7" stroke="#447c6e" stroke-width="3"/>
+    <path fill="#176252" d="M0 191Q47 194 67 219L58 193L83 226L89 202L95 230H0ZM349 230L378 209L368 225L403 191L392 217Q410 200 460 197V230Z"/>
+  </svg>`;
   const act = (name, label, glyph = '', style = '', key = '', aria = '') =>
     `<button type="button" class="${style}" data-action="${name}" data-id="${esc(key)}" ${aria ? 'aria-label="' + esc(aria) + '" title="' + esc(aria) + '"' : ''}>${glyph ? icon(glyph) : ''}${label}</button>`;
   const opts = (choices, selected) =>
@@ -322,7 +342,12 @@
   });
   const sources = window.LoopsSources({
     get current() {
-      return { store, data, idle: !!store && !!data && !sheet.open && !saving && !document.hidden };
+      return {
+        store,
+        data,
+        lists: store && data ? writableLists() : [],
+        idle: !!store && !!data && !sheet.open && !saving,
+      };
     },
     act,
     esc,
@@ -519,13 +544,13 @@
       title(
         data.settings.name ? 'Hello, ' + data.settings.name : 'Today',
         otherLists
-          ? 'Personal and all your organisations'
+          ? 'All organisations · Private to you'
           : scope
             ? space(scope).name
             : 'Across all your spaces',
         act('context', gap + ' min available', 'waiting', 'pill'),
       ) +
-      `<div class="dashboard"><div class="stack"><section class="feature">${feature}</section>
+      `<div class="dashboard"><div class="stack"><section class="feature"><div class="focus-copy">${feature}</div>${walk.replace('viewBox=', 'preserveAspectRatio="xMidYMax slice" viewBox=')}</section>
  ${matches.length > 1 ? '<section class="card"><details><summary>Other actions that fit</summary>' + rows(matches.slice(1, 6)) + '</details></section>' : ''}
  ${active.length ? card('In progress', rows(active)) : ''}
  ${workspace.teamCard()}
@@ -574,6 +599,7 @@
     if (!otherLists) return '';
     const missing = otherLists.filter((p) => !p.data);
     const localPage = ['settings', 'connections', 'review', 'spaces'].includes(page);
+    if (!missing.length && !localPage) return '';
     return (
       '<div class="overview-info">' +
       '<div class="between"><span>' +
@@ -591,63 +617,170 @@
       '</div>'
     );
   }
+  const monday = (date) => D.shift(date, -((new Date(date + 'T12:00').getDay() + 6) % 7));
+  function calendarBounds() {
+    const from =
+      calendarView === 'month'
+        ? calendarDay.slice(0, 8) + '01'
+        : calendarView === 'week'
+          ? monday(calendarDay)
+          : calendarDay;
+    const until =
+      calendarView === 'agenda'
+        ? ''
+        : calendarView === 'month'
+          ? D.shift(from, 1, true)
+          : D.shift(from, calendarView === 'week' ? 7 : 1);
+    return { from, until };
+  }
   function calendar() {
-    const timed = scoped().filter(onCalendar).sort(byTime);
+    const { from, until } = calendarBounds();
+    const grouped = new Map([[from, []]]);
+    for (const i of scoped().filter(onCalendar).sort(byTime)) {
+      if (i.date < from || (until && i.date >= until)) continue;
+      if (!grouped.has(i.date)) grouped.set(i.date, []);
+      grouped.get(i.date).push(i);
+    }
+    const current = today();
+    const dayName = (d) => (d === current ? 'Today · ' + dateLabel(d) : dateLabel(d));
     const month = calendarView === 'month',
       week = calendarView === 'week';
-    const from = month ? calendarDay.slice(0, 8) + '01' : calendarDay;
-    const until = week ? D.shift(from, 7) : month ? D.shift(from, 1, true) : '';
-    const shown = timed.filter((i) => i.date >= from && (!until || i.date < until));
-    const days = [...new Set([from, ...shown.map((i) => i.date)])];
-    if (week)
-      for (let n = 1; n < 7; n++) {
-        const date = D.shift(from, n);
-        if (!days.includes(date)) days.push(date);
+    const label = month
+      ? new Date(from + 'T12:00').toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' })
+      : week
+        ? dateLabel(from) + ' – ' + dateLabel(D.shift(from, 6))
+        : dateLabel(from);
+    const dayButton = (d, content, cls) =>
+      act(
+        'selectDay',
+        content,
+        '',
+        cls + (d === current ? ' is-today' : ''),
+        d,
+        dayName(d) + ' · ' + (grouped.get(d) || []).length + ' entries',
+      );
+    let body;
+    if (month) {
+      const start = monday(from);
+      const last = D.shift(monday(D.shift(until, -1)), 7);
+      const cells = [];
+      for (let d = start; d < last; d = D.shift(d, 1)) {
+        const items = grouped.get(d) || [];
+        const names = items
+          .slice(0, 3)
+          .map(
+            (i) =>
+              '<span class="diary-chip">' +
+              (dot(itemSpace(i)) || '<i class="dot"></i>') +
+              '<span>' +
+              esc([i.time, i.title].filter(Boolean).join(' ')) +
+              '</span></span>',
+          )
+          .join('');
+        cells.push(
+          dayButton(
+            d,
+            '<span class="day-number">' +
+              Number(d.slice(-2)) +
+              '</span><span class="day-items">' +
+              names +
+              (items.length > 3 ? '<small>+' + (items.length - 3) + ' more</small>' : '') +
+              '</span>',
+            d < from || d >= until ? 'other-month' : '',
+          ),
+        );
       }
-    days.sort();
-    const cells = month
-      ? Array.from({ length: 31 }, (_, n) => D.shift(from, n)).filter((v) => v < until)
-      : [];
-    const monthGrid = month
-      ? '<div class="month-grid">' +
-        ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((s) => '<small>' + s + '</small>').join('') +
-        '<span></span>'.repeat((new Date(from + 'T12:00').getDay() + 6) % 7) +
-        cells
-          .map((d) => {
-            const count = shown.filter((i) => i.date === d).length;
-            return act(
-              'selectDay',
-              Number(d.slice(-2)) + (count ? '<small>' + count + '</small>' : ''),
-              '',
-              d === today() ? 'soft' : '',
+      body =
+        '<div class="month-grid">' +
+        ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((s) => '<small>' + s + '</small>').join('') +
+        cells.join('') +
+        '</div>';
+    } else if (week) {
+      body =
+        '<div class="week-grid">' +
+        Array.from({ length: 7 }, (_, n) => {
+          const d = D.shift(from, n);
+          const entries = (grouped.get(d) || [])
+            .map(
+              (i) =>
+                '<div class="slot" style="--space:' +
+                (itemSpace(i)?.color || '#77ab98') +
+                '"><time>' +
+                (i.time || 'All day') +
+                '</time>' +
+                titleButton(i) +
+                '<small>' +
+                filing(i) +
+                '</small></div>',
+            )
+            .join('');
+          return (
+            '<section>' +
+            dayButton(
               d,
-              dateLabel(d) + ' · ' + count + ' entries',
-            );
-          })
+              dateLabel(d).split(',')[0].slice(0, 3) +
+                ' <span class="day-number">' +
+                Number(d.slice(-2)) +
+                '</span>',
+              'week-day',
+            ) +
+            (entries || '<span class="open-day">Free</span>') +
+            '</section>'
+          );
+        }).join('') +
+        '</div>';
+    } else {
+      body =
+        '<div class="day-book">' +
+        [...grouped]
+          .map(([d, items]) => '<section><h2>' + esc(dayName(d)) + '</h2>' + agenda(items) + '</section>')
           .join('') +
-        '</div>'
-      : '';
+        '</div>';
+    }
+    const views = ['day', 'week', 'month', 'agenda']
+      .map(
+        (mode) =>
+          '<button type="button" data-action="calendarMode" data-id="' +
+          mode +
+          '" aria-pressed="' +
+          (calendarView === mode) +
+          '">' +
+          mode[0].toUpperCase() +
+          mode.slice(1) +
+          '</button>',
+      )
+      .join('');
+    const scopeText = otherLists
+      ? 'Combined calendar · ' + (loadedLists().length + 1) + ' lists'
+      : tenantName(tenants.find((t) => t.id === store.tenant));
     return (
-      title(
-        'Calendar',
-        otherLists
-          ? 'My calendars · private snapshot across ' +
-              (loadedLists().length + 1) +
-              ' lists. Refresh to check for changes.'
-          : 'Local time · Every space contributes to availability.',
-        act('event', 'Add appointment', 'plus', 'primary'),
-      ) +
-      `<div class="inline datebar">${pick(
-        'View',
-        'calendarView',
-        [
-          ['agenda', 'Agenda'],
-          ['week', 'Week'],
-          ['month', 'Month'],
-        ],
-        calendarView,
-      )}${tenants.length > 1 ? act('combine', otherLists ? 'Current list only' : 'Combine my calendars', 'calendar', otherLists ? 'soft' : '') : ''}${act('prevDay', 'Previous')}${field('From', 'calendarDate', calendarDay, 'type="date"')}${act('nextDay', 'Next')}${act('now', 'Today')}</div>${monthGrid}
- <div class="stack">${days.map((d) => card(esc(dateLabel(d)), agenda(shown.filter((i) => i.date === d)))).join('')}</div>`
+      title('Calendar', scopeText + ' · Local time', act('event', 'Add appointment', 'plus', 'primary')) +
+      '<div class="calendar-sources"><div class="inline">' +
+      (tenants.length > 1
+        ? act('combine', otherLists ? 'Current list only' : 'Combine my calendars', 'teams', 'soft')
+        : '') +
+      act('source-addCalendar', 'Connect calendar', 'plus', 'link') +
+      act('source-manage', 'Manage accounts', 'connections', 'link') +
+      '</div><div class="inline">' +
+      sources.syncState() +
+      act('source-syncCalendars', 'Sync now', 'review', 'link') +
+      '</div></div>' +
+      '<section class="diary"><div class="datebar"><div class="inline">' +
+      act('prevDay', '', 'back', 'icon', '', 'Previous') +
+      '<label class="jump-date control">' +
+      esc(label) +
+      icon('down') +
+      '<input type="date" name="calendarDate" aria-label="Jump to date" value="' +
+      calendarDay +
+      '"></label>' +
+      act('nextDay', '', 'forward', 'icon', '', 'Next') +
+      act('now', 'Today', '', 'link') +
+      '</div>' +
+      '<div class="modes" role="group" aria-label="Calendar view">' +
+      views +
+      '</div></div>' +
+      body +
+      '</section>'
     );
   }
   function projects() {
@@ -852,6 +985,12 @@
         `<p>Adjust your name, time, context, energy and calendar buffer.</p><div class="inline bottom-action">${act('context', 'Edit preferences', 'settings')}${nav('spaces')}${nav('connections')}</div>`,
       ) +
       card(
+        'AI assistance',
+        '<p>Choose a provider and model for this list. You can preview each suggestion request.</p><div class="bottom-action">' +
+          act('ws-ai', 'AI settings', 'settings', 'soft') +
+          '</div>',
+      ) +
+      card(
         'Account',
         '<p>Your email is verified. Sign out before leaving this device.</p><div class="inline bottom-action">' +
           accountButton(true) +
@@ -868,11 +1007,6 @@
               act('mcpSessions', 'Connected assistants', 'lock'),
           )
         : '') +
-      card(
-        'AI assistance',
-        '<p>Choose a model for this list. Preview each request before sending anything.</p>' +
-          act('ws-ai', 'AI settings', 'settings'),
-      ) +
       (store.tenant === 'personal'
         ? card(
             'Import a Markdown checklist',
@@ -1002,9 +1136,7 @@
       !filter &&
       (otherLists || store.tenant !== 'personal') &&
       ['today', 'inbox', 'actions', 'waiting', 'done', 'calendar'].includes(page);
-    const from = calendarView === 'month' ? calendarDay.slice(0, 8) + '01' : calendarDay;
-    const until =
-      calendarView === 'month' ? D.shift(from, 1, true) : calendarView === 'week' ? D.shift(from, 7) : '';
+    const { from, until } = calendarBounds();
     const boardSections = showBoard
       ? (
           '<div data-commitments="' +
@@ -1022,7 +1154,7 @@
    .map(([key, label, s]) => act('scope', dot(s) + esc(label), '', key === scope ? 'selected' : '', key))
    .join('')}
  ${nav('spaces', 'Manage spaces')}<div class="rail-end">${linkButton('connections')}${linkButton('settings')}${accountButton()}<small>${icon('lock')}${esc(store.label)}</small></div></aside>
- <main><div class="organisation">${icon('teams')}<select name="tenant" aria-label="Organisation">${tenantOptions()}</select>${act('page', 'Manage', '', 'link', 'settings')}${act('logout', 'Sign out', 'lock', 'link')}</div><header><select name="scope" aria-label="View work in" ${page === 'review' ? 'disabled' : ''}>${opts([['', otherLists ? 'All spaces' : 'All my work'], ...spaceChoices()], scope)}</select>
+ <main><header><div class="organisation">${icon('teams')}<select name="tenant" aria-label="Organisation">${tenantOptions()}</select>${act('page', 'Manage', '', 'link', 'settings')}${act('logout', 'Sign out', 'lock', 'link')}</div><select name="scope" aria-label="View work in" ${page === 'review' ? 'disabled' : ''}>${opts([['', otherLists ? 'All spaces' : 'All my work'], ...spaceChoices()], scope)}</select>
  <div class="inline">${act('page', '', 'search', 'icon', 'search', 'Search')}${act('capture', 'Capture', 'plus', 'primary')}${act('page', '', 'settings', 'icon', 'settings', 'Settings')}</div></header>
  <section class="content">${overviewNotice()}${view()}${boardSections}</section></main>
  <nav class="bottom" aria-label="Mobile">${['today', 'inbox', 'actions', 'calendar', 'lists'].map(linkButton).join('')}</nav>`;
@@ -1036,6 +1168,7 @@
     filter = '';
     page = k;
     render();
+    if (k === 'calendar' && !saving) void sources.refreshIfDue();
     if (k !== 'search') $('h1').focus({ preventScroll: true });
     document.documentElement.scrollTop = 0;
   }
@@ -1448,7 +1581,8 @@
         scope = '';
       if (target) go(target);
       else render();
-      flash(message);
+      if (message) flash(message);
+      return true;
     } catch (e) {
       if (store === sessionStore) error(e);
     } finally {
@@ -1681,6 +1815,7 @@
     supportSequence++;
     audioNotes.clear();
     sources.clear();
+    sources.resetSync();
     workspace.clear();
     data = null;
     store = null;
@@ -1755,7 +1890,7 @@
     }[mode];
     main.className = 'signed-out';
     main.innerHTML = `<main class="gate">
-    <div class="brand">${icon('logo')}Takkie</div>
+    <div class="welcome"><div class="brand">${icon('logo')}Takkie</div><div class="welcome-copy">Clear your head.<br>Make room for<br>the good stuff.</div>${walk}</div>
     <form id="signin" data-mode="${mode}">
      <h1>${title}</h1><p>${description}</p>
      <p role="status" id="authNotice">${esc(hint)}</p>
@@ -1819,7 +1954,10 @@
       if (instance === generation)
         signOut('Could not open this list. Check your connection and sign in again.');
     } finally {
-      if (instance === generation) saving = false;
+      if (instance === generation) {
+        saving = false;
+        if (store && !sheet.open) void sources.sync(true);
+      }
     }
   }
   async function signIn(form, provider) {
@@ -2553,9 +2691,14 @@
       case 'checkIn':
         close();
         return go(k);
+      case 'calendarMode':
+        calendarView = k;
+        render();
+        $('.modes [aria-pressed=true]').focus({ preventScroll: true });
+        return;
       case 'selectDay':
         calendarDay = k;
-        calendarView = 'agenda';
+        calendarView = 'day';
         return render();
       case 'now':
         calendarDay = today();
@@ -2777,11 +2920,7 @@
     }
     if (el.type === 'file' && el.name !== 'supportFile') return fileInput(el).catch(error);
     if (el.name === 'scope') return chooseSpace(el.value);
-    if (el.name === 'calendarView') {
-      calendarView = el.value;
-      render();
-    }
-    if (el.name === 'calendarDate' && el.value) {
+    if (el.name === 'calendarDate' && /^\d{4}-\d{2}-\d{2}$/.test(el.value)) {
       calendarDay = el.value;
       render();
     }
@@ -2830,8 +2969,12 @@
       true,
     );
   window.addEventListener('pagehide', () => signOut());
-  window.addEventListener('focus', recheck);
-  document.addEventListener('visibilitychange', recheck);
+  const resume = async () => {
+    await recheck();
+    if (store && !document.hidden) void sources.refreshIfDue();
+  };
+  window.addEventListener('focus', resume);
+  document.addEventListener('visibilitychange', resume);
   setInterval(checkExpiry, 10000);
   setInterval(dailyReminder, 30000);
   setInterval(() => sources.sync(true), 600000);

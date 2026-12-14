@@ -256,8 +256,10 @@ func (s service) previewPage(ctx context.Context, l account, access, source, cur
 		*next = v.Result.NextCursor
 		more = v.Result.NextCursor != ""
 	case "mscal", "gcal":
-		start := time.Now().UTC().Add(-24 * time.Hour)
-		from, through := start.Format(time.RFC3339), start.AddDate(0, 0, 32).Format(time.RFC3339)
+		// Anchor pages to the same window. Include the previous month for review and two ahead for planning.
+		now := time.Now().UTC()
+		start := time.Date(now.Year(), now.Month()-1, 1, 0, 0, 0, 0, time.UTC)
+		from, through := start.AddDate(0, 0, -1).Format(time.RFC3339), start.AddDate(0, 4, 1).Format(time.RFC3339)
 		type event struct {
 			ID, ICalUID, Summary, Subject, Status, ETag string
 			OriginalStartTime                           eventTime

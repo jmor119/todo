@@ -43,6 +43,8 @@
         );
       if (r.status === 502 && path === 'connections')
         throw Error('Could not read this source. Check your connection and reconnect if access expired.');
+      if (r.status === 502 && path === 'ai' && body?.action === 'models')
+        throw Error('Couldn’t load models. Check the provider and try again, or enter a model ID.');
       if (r.status === 502)
         throw Error('No usable model response. Check the provider, key and model. Your list is unchanged.');
       if (r.status === 409)

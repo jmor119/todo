@@ -147,7 +147,7 @@ export function bridge({ target = 'local', write = false, notify = () => {}, fet
           ? msg.params.protocolVersion
           : versions[0],
         capabilities: { tools: { listChanged: true } },
-        serverInfo: { name: 'takkie', version: '0.3.3' },
+        serverInfo: { name: 'takkie', version: '0.3.4' },
       });
     }
     if (msg.method === 'ping') return reply({});

@@ -69,6 +69,71 @@ func newPilot(t *testing.T) pilot {
 	p.join("bob")
 	return p
 }
+func TestDiscoverModelsIsOwnerOnlyAndDoesNotSaveKeys(t *testing.T) {
+	p := newPilot(t)
+	key := "sample-test-credential"
+	ask := obj{"action": "models", "provider": "openai", "key": key}
+	p.call("bob", "ai", ask, 403)
+	p.call("outsider", "ai", ask, 403)
+	p.call("owner", "ai", obj{"action": "models", "provider": "local"}, 400)
+	p.call("owner", "ai", obj{"action": "models", "provider": "unknown", "key": key}, 400)
+	p.call("owner", "ai", obj{"action": "models", "provider": "claude"}, 400)
+	for _, name := range []string{"openai", "claude", "gemini", "grok", "local", "llama"} {
+		if localModel(name) {
+			p.tenant = "personal"
+			ask["key"] = ""
+		}
+		ask["provider"] = name
+		p.svc.ai.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() != catalogs[name] || r.Body != nil || r.Method != "GET" {
+				t.Fatal("unexpected request")
+			}
+			if localModel(name) {
+				if r.Header.Get("Authorization") != "" || r.Header.Get("X-Api-Key") != "" {
+					t.Fatal("credentials in local request")
+				}
+			} else {
+				header, want := "Authorization", "Bearer "+key
+				if name == "claude" {
+					header, want = "x-api-key", key
+				}
+				if name == "gemini" {
+					header, want = "x-goog-api-key", key
+				}
+				if r.Header.Get(header) != want {
+					t.Fatal("wrong provider auth")
+				}
+			}
+			if name == "gemini" || name == "local" {
+				return jsonReply(obj{"models": []obj{{"name": "models/choice", "supportedGenerationMethods": []string{"generateContent"}}, {"name": "embedding-only"}}}), nil
+			}
+			return jsonReply(obj{"data": []obj{{"id": "choice"}, {"id": "choice"}, {"id": "<html>"}, {"id": "image-gen"}}}), nil
+		})
+		out := p.call("owner", "ai", ask, 200)
+		ids := out["items"].([]any)
+		if len(ids) != 1 || ids[0] != "choice" {
+			t.Fatal("unexpected catalogue")
+		}
+		info := p.call("owner", "ai", nil, 200)
+		if info["version"] != "" || info["used"] != float64(0) || info["active"] != "" {
+			t.Fatal("discovery mutated settings")
+		}
+	}
+	p.tenant = "personal"
+	p.call("owner", "ai", obj{"action": "models", "provider": "local", "key": key}, 400)
+	p.svc.ai.local = false
+	p.call("owner", "ai", obj{"action": "models", "provider": "llama"}, 400)
+	saved := p.call("owner", "ai", obj{"action": "configure", "provider": "openai", "key": key, "model": "choice", "limit": 5}, 200)
+	p.svc.ai.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			t.Fatal("did not use saved key")
+		}
+		return &http.Response{StatusCode: 401, Body: io.NopCloser(strings.NewReader(key))}, nil
+	})
+	if p.call("owner", "ai", obj{"action": "models", "provider": "openai", "version": saved["version"]}, 200)["problem"] != "credentials" {
+		t.Fatal("did not handle key refusal")
+	}
+}
 func TestTeamProjectionsAndConsent(t *testing.T) {
 	p := newPilot(t)
 	p.join("eve")
