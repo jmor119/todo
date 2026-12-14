@@ -2,6 +2,12 @@
 
 A check means implemented and verified at the level stated. Open items include required release evidence. Update this file with each change. The screen IDs are in [the inventory](docs/SCREENS.md).
 
+## Daily workspace UX review
+
+- [x] Compare a realistic working day at 1280 × 720 and 360 × 800, including appointments across four lists. Keep the first meeting visible with the next action.
+- [x] Keep the selected date, calendar view and task list when switching spaces. Group concurrent starts without overlapping their controls.
+- [x] Add a quick capture keyboard shortcut and direct settings, Google Calendar and Gmail shortcuts. Test the private destination before saving.
+
 ## Foundations and daily work
 
 - [x] Design the flow, privacy model, screen inventory, Go connector and cost comparison.

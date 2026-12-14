@@ -47,7 +47,7 @@ Use **Today → Start guided sweep** to gather loose ends in four passes. **Proj
 
 If a space needs timesheets, turn on **Offer Tally drafts** in its settings. Choose **Tally draft** on a completed action. Provide actual minutes and review the description. The copyable draft is non-billable. Submission is a separate decision in a client connected to Tally.
 
-**All organisations** accounts for commitments across lists when suggesting actions. Open **Calendar** and choose **Day**, **Week** (Monday to Sunday), **Month** or **Agenda**. Select a date in the grid to see the day’s entries. From a single list, use **Combine my calendars** to include your other lists. Filtering to one organisation keeps the current calendar date and view. If a list fails to load, refresh before relying on availability.
+**All organisations** accounts for commitments across lists when suggesting actions. Open **Calendar** and choose **Day**, **Week** (Monday to Sunday), **Month** or **Agenda**. Select a date in the grid to see the day’s entries. From a single list, use **Combine my calendars** to include your other lists. Filtering by organisation or space keeps the current calendar date and view. Desktop Week groups appointments by occupied start hour. On a phone, Week lists each day and the appointment times. If a list fails to load, refresh before relying on availability.
 
 **Calendar → Connect calendar** opens Google Calendar setup. Use the private list selector to choose the destination in the combined view. Personal is selected initially. After granting Google access, choose the calendar and select **Sync this calendar**. Repeat for each calendar. For existing connections choose **Manage accounts → Choose source** in that list. If Google shows an unverified-app warning, stop and wait for verification. You can import a calendar file under Connections in the meantime.
 
@@ -63,7 +63,7 @@ Under **Settings → AI settings**, an individual or organisation owner can conf
 
 ### Work through a list
 
-1. Choose **Capture** or press **C**. Type a thought. Select **+ New space** to name a grouping now, or leave it unfiled.
+1. Choose **Capture** or press **C**. Type a thought. Press **Ctrl + Enter** or **Command + Enter** to save to the selected Inbox, or continue choosing a destination. Select **+ New space** to name a grouping now, or leave it unfiled.
 2. Choose **Clarify**. Identify a physical action, optional project outcome, context, effort and priority. File information as Reference, incubate it, record a wait or choose Done after doing a two-minute action. **Save for later** preserves partial decisions. Split an Inbox note or merge related ones in the same space. The originals go to Reference.
 3. Add a timed appointment under **Calendar**, once or as up to 52 individual occurrences. Change the time or duration for a series, update future occurrences or move a series to Trash. Enable 10-minute reminders in preferences. Notifications require a signed-in tab and browser permission. In **Today**, adjust the time available, context and energy. Press **Ctrl+K** to search. Start, pause, resume, complete or reopen work and inspect its history. Use **Correct finish time** on a completed task to amend the date with a reason.
 4. Use **All lists** for Tickler, Someday / Maybe, Trash and Settings. The Weekly Review saves progress across sessions.

@@ -590,7 +590,7 @@
     const lastReview = data.review.finished.at(-1);
     const needsReview = lastReview ? D.shift(lastReview, 7) <= today() : data.items.length >= 5;
     const feature = next
-      ? `<div class="eyebrow">Next action</div><h2>${esc(next.title)}</h2><p>${meta(next)}</p>
+      ? `<div class="eyebrow">Next action</div><h2>${titleButton(next)}</h2><p>${meta(next)}</p>
  <details><summary>Why this action?</summary>${next.minutes} minutes fits the ${gap} minutes available. This matches your context and energy. Priority breaks ties, then shorter tasks come first.</details>
  <div class="controls">${controls(next)}${otherLists ? '' : act('ws-rank', 'Ask AI', '', 'link')}</div>`
       : `<div class="eyebrow">${isNew ? 'Welcome to Takkie' : 'Next action'}</div>
@@ -1261,6 +1261,7 @@
     targets.forEach((target, n) => workspace.commitments(null, parts[n], target));
   }
   function render() {
+    const spaceOptions = spaceChoices();
     const linkButton = (k) =>
       nav(
         k,
@@ -1291,14 +1292,23 @@
       : '';
     main.innerHTML = `<aside><div class="brand">${icon('logo')}Takkie</div>
  <nav aria-label="Main">${primary.map(linkButton).join('')}${linkButton('lists')}</nav>
- <div class="space-nav"><div class="eyebrow">Spaces</div>${spaceChoices()
-   .map(([key, label, s]) => act('scope', dot(s) + esc(label), '', key === scope ? 'selected' : '', key))
+ <div class="space-nav"><div class="eyebrow">Spaces${act('page', '', 'settings', 'icon', 'spaces', 'Manage spaces')}</div><div class="space-options">${spaceOptions
+   .map(([key, label, s]) =>
+     act(
+       'scope',
+       dot(s) + '<span>' + esc(label) + '</span>',
+       '',
+       key === scope ? 'selected' : '',
+       key,
+       label,
+     ),
+   )
    .join('')}
- ${nav('spaces', 'Manage spaces')}</div><div class="rail-end">${linkButton('connections')}${linkButton('settings')}${accountButton()}<small>${icon('lock')}${esc(store.label)}</small></div></aside>
- <main><header><div class="organisation">${icon('teams')}<select name="tenant" aria-label="Organisation">${tenantOptions()}</select>${act('page', 'Manage', '', 'link', 'settings')}${act('logout', 'Sign out', 'lock', 'link')}</div><select name="scope" aria-label="View work in" ${page === 'review' ? 'disabled' : ''}>${opts([['', otherLists ? 'All spaces' : 'All my work'], ...spaceChoices()], scope)}</select>
+ ${spaceOptions.length ? '' : nav('spaces', 'Manage spaces')}</div></div><div class="rail-end">${linkButton('connections')}${linkButton('settings')}${accountButton()}<small>${icon('lock')}${esc(store.label)}</small></div></aside>
+ <main><header><div class="organisation">${icon('teams')}<select name="tenant" aria-label="Organisation">${tenantOptions()}</select>${act('manageMemberships', 'Manage', '', 'link', 'settings')}${act('logout', 'Sign out', 'lock', 'link')}</div><select name="scope" aria-label="View work in" ${page === 'review' ? 'disabled' : ''}>${opts([['', otherLists ? 'All spaces' : 'All my work'], ...spaceOptions], scope)}</select>
  <div class="inline">${act('page', '', 'search', 'icon', 'search', 'Search')}${act('capture', 'Capture', 'plus', 'primary')}${act('page', '', 'settings', 'icon', 'settings', 'Settings')}</div></header>
  <section class="content" data-page="${page}">${overviewNotice()}${view()}${boardSections}</section></main>
- <nav class="bottom" aria-label="Mobile">${['today', 'inbox', 'actions', 'calendar', 'lists'].map(linkButton).join('')}</nav>`;
+ <nav class="bottom" aria-label="Mobile">${['today', 'inbox', 'actions', 'calendar', 'lists'].map((k) => (k === 'actions' || k === 'lists' ? act('page', k === 'actions' ? 'Actions' : 'Lists', k, k === page ? 'selected' : '', k, labels[k]) : linkButton(k))).join('')}</nav>`;
     if (showBoard) refreshBoards();
     document.title = labels[page] + ' · Takkie';
     if (page === 'search') $('input[name=search]').focus();
@@ -2494,6 +2504,17 @@
         if (!confirm('Request a reset link for ' + store.label + '?')) return;
         const result = await LoopsAuth.login('reset', store.label);
         if (session === auth) flash(result.message);
+        return;
+      }
+      case 'manageMemberships': {
+        go('settings');
+        const heading = $('.membership-list')?.closest('.card')?.querySelector('h2');
+        if (heading) {
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+          if (heading.getBoundingClientRect().top > innerHeight / 2)
+            heading.scrollIntoView?.({ block: 'start' });
+        }
         return;
       }
       case 'page':

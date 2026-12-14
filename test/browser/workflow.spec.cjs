@@ -383,6 +383,11 @@ test('review a working day, calendar and capture on one account with several lis
   await signIn(page);
   await expect(page.locator('.slot .task-title')).toHaveCount(4);
   await snap('focus');
+  await expect(page.locator('.alternatives .count')).toHaveCSS('position', 'static');
+  if (test.info().project.name === 'desktop') {
+    const rail = page.locator('.space-options');
+    expect(await rail.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
+  }
   const firstMeeting = page.locator('.slot .task-title').first();
   const agendaBounds = await firstMeeting.boundingBox();
   const navigation = await page.locator('nav.bottom').boundingBox();
@@ -399,7 +404,9 @@ test('review a working day, calendar and capture on one account with several lis
   await snap('agenda');
   await button('Next Actions').click();
   await snap('tasks');
-  await page.locator('header [data-id=settings]').first().click();
+  await button('Manage').click();
+  await expect(page.getByRole('heading', { name: 'Organisations', exact: true })).toBeInViewport();
+  await page.locator('header').getByRole('button', { name: 'Settings', exact: true }).click();
   await snap('settings');
   await button('Connections').click();
   await snap('accounts');

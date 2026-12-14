@@ -666,7 +666,7 @@ footer {
     gap: 3px;
     position: relative;
   }
-  .count {
+  .bottom .count {
     position: absolute;
     top: 0;
     right: 3px;
@@ -1298,6 +1298,28 @@ button:disabled {
   grid-template-columns: 58px repeat(7, minmax(0, 1fr));
   grid-template-rows: auto repeat(var(--hours), minmax(64px, auto));
 }
+.diary {
+  overflow: clip;
+}
+@media (min-width: 1041px) {
+  .week-grid .week-day,
+  .hours span:first-child {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: white;
+    box-shadow: inset 0 -1px var(--line);
+  }
+  .week-grid .week-day:hover {
+    background: var(--wash);
+  }
+  .week-grid .week-day.is-today {
+    background: #f5faf7;
+  }
+  .week-grid button:focus-visible {
+    outline-offset: -2px;
+  }
+}
 .week-grid > section,
 .hours {
   display: grid;
@@ -1512,7 +1534,7 @@ button:disabled {
     flex: 1;
   }
   .bottom button {
-    font-size: 10px;
+    font-size: 12px;
     min-height: 54px;
   }
   .diary .datebar .link {
@@ -1595,6 +1617,14 @@ button:disabled {
 .today-heading .pill {
   background: #e2efe8;
   color: #165647;
+}
+.feature h2 .task-title {
+  font: inherit;
+  letter-spacing: inherit;
+}
+.feature h2 .task-title:hover {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 .feature .controls button:first-child {
   background: var(--leaf);
@@ -1702,12 +1732,41 @@ button:disabled {
   color: var(--leaf);
 }
 .space-nav {
-  min-height: 68px;
+  display: flex;
+  flex-direction: column;
+  min-height: 72px;
+  overflow: hidden;
+}
+.space-nav .eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0 0 13px;
+}
+.space-nav .icon {
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  justify-content: center;
+}
+.space-nav .icon svg {
+  width: 17px;
+  height: 17px;
+}
+.space-options {
   overflow: auto;
   scrollbar-width: thin;
 }
-.space-nav .eyebrow {
-  margin-top: 12px;
+.space-options button {
+  gap: 9px;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 6px 10px 6px 13px;
+}
+.space-options button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 .space-nav .dot {
   margin-right: 0;
@@ -1752,7 +1811,7 @@ aside .rail-end button svg {
     padding-top: 5px;
   }
   .space-nav .eyebrow {
-    margin-top: 7px;
+    margin-top: 0;
   }
 }
 @media (max-width: 940px) {
@@ -1851,6 +1910,7 @@ aside .rail-end button svg {
   }
   .bottom .count {
     right: 4px;
+    top: 2px;
   }
   .bottom button {
     line-height: 1.2;
@@ -1858,6 +1918,9 @@ aside .rail-end button svg {
 }
 
 /* Settings and private account connections */
+.preferences h2 {
+  scroll-margin-top: 32px;
+}
 .preferences .pref-row {
   position: relative;
   display: grid;
@@ -2006,5 +2069,10 @@ aside .rail-end button svg {
   }
   .feature .controls {
     max-width: 74%;
+  }
+}
+@media (max-width: 360px) {
+  .bottom button {
+    font-size: 11px;
   }
 }
