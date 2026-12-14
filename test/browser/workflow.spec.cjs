@@ -160,6 +160,85 @@ test('keyboard sign-in, account controls and confirmed global sign-out', async (
   await expect(page.locator('aside')).toHaveCount(0);
   await expect(page.locator('#authNotice')).toContainText('Signed out on all devices');
 });
+test('one day across Personal and three organisations, with scoped actions and private connections', async ({
+  page,
+}) => {
+  const D = require('../../app/domain.js');
+  const tenants = ['Personal', 'Work', 'Family', 'Studio'].map((name, index) => ({
+    name,
+    id: index ? String(index).repeat(32) : 'personal',
+    role: index ? 'owner' : 'private',
+  }));
+  const lists = new Map();
+  const events = [];
+  for (const [index, tenant] of tenants.entries()) {
+    const data = D.blank();
+    const title = tenant.name + ' meeting';
+    events.push(title);
+    const event = D.capture(data, title);
+    D.decide(data, event.id, {
+      title,
+      list: 'event',
+      date: '2026-12-14',
+      time: '1' + index + ':00',
+      minutes: 20,
+    });
+    D.capture(data, tenant.name + ' note');
+    lists.set(tenant.id, data);
+  }
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    if (req.headers().authorization !== 'Bearer fake-session') return route.fallback();
+    if (path === '/api/v1/tenants') return route.fulfill({ json: { tenants, email: 'test@example.test' } });
+    const tenant = req.headers()['x-loops-tenant'];
+    if (!lists.has(tenant)) return route.fulfill({ status: 403 });
+    if (path === '/api/v1/list') {
+      if (req.method() === 'PUT') lists.set(tenant, req.postDataJSON().data);
+      return route.fulfill({ json: { data: lists.get(tenant), version: 'v1' } });
+    }
+    if (path === '/api/v1/team') return route.fulfill({ json: { me: 'self', members: [], items: [] } });
+    if (path === '/api/v1/connections')
+      return route.fulfill({
+        json: {
+          available: { gmail: true, gcal: true },
+          links: [],
+          callback: 'http://127.0.0.1:4173/return.html',
+          version: 'a',
+        },
+      });
+    return route.fallback();
+  });
+  await page.goto('/');
+  await signIn(page);
+  const picker = page.getByRole('combobox', { name: 'Organisation', exact: true });
+  const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
+  await expect(picker).toHaveValue('all');
+  await expect(page.locator('.slot .task-title')).toHaveText(events);
+  await button('Calendar').click();
+  await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible();
+  await expect(page.locator('.slot .task-title')).toHaveText(events);
+  await picker.selectOption(tenants[1].id);
+  await expect(page.locator('.slot .task-title')).toHaveText(['Work meeting']);
+  await picker.selectOption('all');
+  await expect(page.locator('.slot .task-title')).toHaveText(events);
+  await button('Capture').click();
+  await page.locator('dialog textarea[name=title]').fill('Buy wrapping paper');
+  await page.getByLabel('Save in', { exact: true }).selectOption(tenants[2].id);
+  await button('Save to Inbox').click();
+  await expect(button('Buy wrapping paper')).toBeVisible();
+  expect(lists.get(tenants[2].id).items).toHaveLength(3);
+  expect(lists.get('personal').items).toHaveLength(2);
+  await button('Manage').click();
+  await expect(page.getByRole('list', { name: 'Your organisations' }).getByRole('listitem')).toHaveCount(4);
+  await button('Connections').click();
+  await button('Add account').click();
+  await expect(page.getByLabel('Service', { exact: true })).toHaveValue('gmail');
+  await expect(page.getByRole('dialog')).not.toContainText('return.html');
+  await page.getByLabel('Service', { exact: true }).selectOption('gcal');
+  await expect(page.getByRole('checkbox', { name: /calendars I own/ })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+});
 test('public pages work without a session and return to the signed-out gate', async ({ page }) => {
   for (const path of ['about', 'terms', 'privacy', 'delete-account']) {
     await page.goto('/' + path + '.html');

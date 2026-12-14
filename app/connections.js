@@ -36,11 +36,11 @@ window.LoopsSources = function (ui) {
       card(
         'Connected accounts',
         hint(
-          'Add multiple Gmail, Google Calendar, Jira or LiveRem Go accounts. One source can appear in several private spaces.',
+          'Signing in to Takkie only verifies your identity. Add a mail or calendar account here, approve access, then choose a label or calendar to preview privately.',
         ) +
           inline(
-            btn('manage', 'Manage accounts', '', 'primary') +
-              btn('add', 'Add account') +
+            btn('add', 'Add account', '', 'primary') +
+              btn('manage', 'Manage accounts') +
               btn('sync', 'Sync now'),
           ) +
           hint(
@@ -96,44 +96,66 @@ window.LoopsSources = function (ui) {
     const enabled = Object.keys(names).filter((p) => book.available[p]);
     const missing = Object.keys(names).filter((p) => !book.available[p]);
     const ok = location.origin + '/return.html' === book.callback && window.BroadcastChannel;
-    const info = missing.length
-      ? hint('Awaiting administrator setup · ' + missing.map((p) => names[p]).join(', '))
-      : '';
+    if (!enabled.length)
+      return modal(
+        'source-panel',
+        'Add account',
+        hint(
+          'No services are available here yet. You can import an email or calendar file from Connections.',
+        ),
+        '',
+      );
+    if (!ok)
+      return modal(
+        'source-panel',
+        'Add account',
+        hint(
+          'Open ' +
+            esc(new URL(book.callback).origin) +
+            ' in a browser that supports multiple tabs to connect an account.',
+        ),
+        '',
+      );
     modal(
       'source-begin',
       'Add account',
-      hint(
-        'Connect email and calendar independently. Only selected Google calendars can be enabled for confirmed event changes.',
+      pick(
+        'Service',
+        'provider',
+        enabled.map((p) => [p, names[p]]),
+        enabled[0],
       ) +
-        (!ok
-          ? hint(
-              'Use the app in a web browser at ' +
-                esc(new URL(book.callback).origin) +
-                ' to authorise accounts.',
-            )
-          : enabled.length
-            ? pick(
-                'Service',
-                'provider',
-                enabled.map((p) => [p, names[p]]),
-                enabled[0],
-              ) +
-              field('Private label', 'label', '', 'required maxlength="60" placeholder="e.g. Work inbox"') +
-              '<label class="check"><input type="checkbox" name="writable">Google Calendar only · allow individually confirmed changes to owned calendars</label>'
-            : '') +
-        info +
-        '<details><summary>Administrator setup</summary><p>Register a web application with this exact callback address. Configure its credentials on the API server.</p><code>' +
-        esc(book.callback) +
-        '</code></details>',
-      ok && enabled.length ? 'Prepare sign-in' : '',
+        '<p id="sourceHelp" aria-live="polite"></p>' +
+        field('Private label (optional)', 'label', '', 'maxlength="60" placeholder="e.g. Work inbox"') +
+        '<label class="check" hidden><input name="writable" type="checkbox" disabled>Allow changes to calendars I own. Ask me before each change.</label>' +
+        (missing.length
+          ? '<small>Unavailable here · ' + missing.map((p) => names[p]).join(', ') + '</small>'
+          : ''),
+      'Next',
     );
+    const provider = document.querySelector('#sheet [name=provider]');
+    const writable = document.querySelector('#sheet [name=writable]');
+    const help = {
+      gmail:
+        'Choose a Google account, then a Gmail label. Takkie reads subjects from message metadata. Message bodies and attachments stay in Gmail.',
+      gcal: 'Choose a Google account, then a calendar to preview. Access is read-only by default. Add Gmail separately if needed.',
+      go: 'Sign in to LiveRem Go and choose a workspace to preview your assigned tasks.',
+      jira: 'Sign in to Jira and choose a site to preview your open issues.',
+    };
+    const update = () => {
+      document.querySelector('#sourceHelp').textContent = help[provider.value];
+      writable.checked = false;
+      writable.disabled = writable.parentElement.hidden = provider.value !== 'gcal';
+    };
+    provider.addEventListener('change', update);
+    update();
   }
   function begin(v) {
     return run(async (store, ok) => {
       const res = await store.connections({
         provider: v.provider,
         writable: v.provider === 'gcal' && !!v.writable,
-        label: v.label.trim(),
+        label: v.label.trim() || names[v.provider],
         action: 'begin',
         version: book.version,
       });
@@ -162,7 +184,11 @@ window.LoopsSources = function (ui) {
             state,
             code: e.data.code,
           });
-          if (valid()) manage(result);
+          if (!valid()) return;
+          manage(result);
+          // Approval lets us list calendars or folders. Import only after an explicit choice.
+          const linked = result.links.find((a) => a.id === result.linked);
+          if (linked) await chooseSource(linked, client, valid);
         });
       };
       timeout = setTimeout(() => {
@@ -212,8 +238,13 @@ window.LoopsSources = function (ui) {
       .join('');
     modal(
       'source-read',
-      esc(link.label),
-      pick('Folder, calendar, site or workspace', 'collection', choices, choices[0][0]) +
+      link.label,
+      pick(
+        { gmail: 'Gmail label', gcal: 'Calendar', go: 'Workspace', jira: 'Site' }[link.provider],
+        'collection',
+        choices,
+        choices[0][0],
+      ) +
         '<fieldset><legend>Show in my private spaces</legend>' +
         (spaces || hint('No spaces yet. Imported items will be unfiled.')) +
         '</fieldset>' +
@@ -298,6 +329,14 @@ window.LoopsSources = function (ui) {
         });
     });
   }
+  async function chooseSource(account, store, ok) {
+    const result = await store.connections({ action: 'collections', id: account.id, version: book.version });
+    if (!ok()) return;
+    link = account;
+    book.version = result.version;
+    page = result;
+    collections();
+  }
   function click(action, id) {
     if (action === 'sync') return sync(false);
     if (action === 'publish') return beginPublish(id);
@@ -320,14 +359,7 @@ window.LoopsSources = function (ui) {
         ),
         'Disconnect account',
       );
-    if (action === 'read')
-      return run(async (store, ok) => {
-        const result = await store.connections({ action: 'collections', id, version: book.version });
-        if (!ok()) return;
-        book.version = result.version;
-        page = result;
-        collections();
-      });
+    if (action === 'read') return run((store, ok) => chooseSource(link, store, ok));
   }
   function submit(action, v, f) {
     if (action === 'destination') return pickDestination(v);

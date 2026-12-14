@@ -212,7 +212,7 @@ export function server({ project, token, scope, tenant = 'personal', write = fal
       return reply({
         protocolVersion: '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'takkie', version: '0.3.2' },
+        serverInfo: { name: 'takkie', version: '0.3.3' },
       });
     }
     if (message.method === 'ping') return reply({});

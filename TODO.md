@@ -18,6 +18,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S37. Preview a Markdown checklist in Personal and import selected unchecked items. Verify filtering and duplicate suppression with synthetic files.
 - [x] S37. Closed without import at the owner’s request. No legacy task data belongs in the application.
 
+- [x] S03, S24, S30, S36. Open All organisations by default for multiple lists. Combine private work, timed commitments, due delegations and search. Label sources, scope saves to one list, show failed reads and clear data after membership changes. List memberships and roles in Settings.
+
 ## Accounts, collaboration and sources
 
 - [x] Require verified Firebase email sign-in, support registration, verification resend, password reset, expiry and sign-out.
@@ -50,7 +52,8 @@ A check means implemented and verified at the level stated. Open items include r
 - [x] S24–25. Combined private calendar snapshot across memberships, agenda, week and month views. Add category search, repeating next actions, matching alternatives and review prompts.
 - [x] S31–32. Implement OAuth for multiple accounts, server-side encrypted grants, per-collection private space mappings and bounded mail, calendar, Jira and Go previews. Test with simulated APIs.
 - [x] S24–25, S31–32. Implement opt-in periodic online sync, repeat-event identity, private import, local conflict checks and confirmed Google Calendar writes. Test using simulated providers.
-- [ ] S24–25, S31–32. Register OAuth clients and run the [provider acceptance checks](docs/ACCEPTANCE.md).
+- [x] S31–32. Enable Google source callbacks in test and production and pin each project's server secret. Show eligible services, let users grant access separately and open source selection after approval.
+- [ ] S24–25, S31–33. Register LiveRem Go and Jira clients and run the [provider acceptance checks](docs/ACCEPTANCE.md).
 - [ ] S31–32. Verify live site and workspace isolation, refresh, grant expiry and revocation against real providers.
 - [x] S34. Implement owner-managed encrypted OpenAI, Claude, Gemini and Grok profiles, personal local Ollama and llama.cpp, a daily attempt cap, request previews, next-action selection and draft clarification. Test with simulated responses.
 - [x] S06. Save separate encrypted task recordings, review speech commands and request microphone permission on Android. Check audio isolation, type restrictions and confirmed command matching with synthetic data.

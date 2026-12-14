@@ -162,16 +162,73 @@
   let calendarDay = today(),
     pendingImport = null,
     calendarView = 'agenda',
-    combined = null,
-    combinedBusy = false;
+    otherLists = null,
+    returnList = 'personal';
+  // A projected row carries its source only in memory. Never pass a merged list to a store.
+  const origin = Symbol('source list');
+  const tenantName = (t) => (t.id === 'personal' ? 'Personal' : t.name + ' · ' + t.id.slice(0, 6));
+  const selection = () => (otherLists ? 'all' : store.tenant);
+  const tenantOptions = () =>
+    opts(
+      [
+        ...(tenants.length > 1 ? [['all', 'All organisations']] : []),
+        ...tenants.map((t) => [t.id, tenantName(t)]),
+      ],
+      selection(),
+    );
+  const loadedLists = () => (otherLists || []).filter((part) => part.data);
+  const writableLists = () => [
+    { store, data, tenant: tenants.find((t) => t.id === store.tenant) },
+    ...loadedLists(),
+  ];
+  function targetList(id) {
+    const match = writableLists().find((part) => part.store.tenant === (id || store.tenant));
+    if (!match) throw Error('This list is unavailable. Refresh and try again.');
+    return match;
+  }
+  const sourceKey = (i) => i[origin].tenant.id + ':' + i.id;
+  const sourceLabel = (i) =>
+    otherLists ? esc(i[origin] ? tenantName(i[origin].tenant) : 'Personal') + ' · ' : '';
+  const itemSpace = (i) => (i[origin]?.data || data).spaces.find((s) => s.id === i.space);
+  const filing = (i) => sourceLabel(i) + dot(itemSpace(i)) + esc(itemSpace(i)?.name || 'Unfiled');
+  const titleButton = (i) =>
+    act(
+      i[origin] ? 'otherDetail' : 'detail',
+      esc(i.title),
+      '',
+      'task-title',
+      i[origin] ? sourceKey(i) : i.id,
+    );
+  function otherSchedule(except = store.tenant) {
+    if (!otherLists) return [];
+    return writableLists()
+      .filter((p) => p.store.tenant !== except)
+      .flatMap((part) =>
+        part.data.items.filter(onCalendar).map((i) => ({
+          id: part.store.tenant + ':' + i.id,
+          title: part.tenant.name + ' · ' + i.title,
+          list: i.list,
+          date: i.date,
+          time: i.time,
+          minutes: i.minutes,
+        })),
+      );
+  }
   const hosted =
     location.protocol === 'https:' &&
     !['appassets.androidplatform.net', 'loops.local'].includes(location.hostname);
   const item = (k) => data.items.find((i) => i.id === k);
   const space = (k) => data.spaces.find((s) => s.id === k);
-  const outcome = (i) => data.projects.find((p) => p.id === i.project);
+  const outcome = (i) => (i[origin]?.data || data).projects.find((p) => p.id === i.project);
   const visible = (i) => !scope || i.space === scope || i.also?.includes(scope);
-  const scoped = () => data.items.filter(visible);
+  const projected = (field) =>
+    otherLists
+      ? [
+          ...data[field],
+          ...loadedLists().flatMap((part) => part.data[field].map((i) => ({ ...i, [origin]: part }))),
+        ]
+      : data[field].filter(visible);
+  const scoped = () => projected('items');
   const spaceList = () => [['', 'Unfiled · Private'], ...data.spaces.map((s) => [s.id, s.name])];
   const dot = (s) => (s ? `<i class="dot" style="background:${s.color}"></i>` : '');
   const spaceTag = (k) => dot(space(k)) + esc(space(k)?.name || 'Unfiled');
@@ -195,13 +252,16 @@
   }
   function controls(i) {
     const key = i.id;
-    const button = (action, label, glyph, css = '') => act(action, label, glyph, css, key);
+    const button = (action, label, glyph, css = '') =>
+      i[origin]
+        ? act('otherItem', label, glyph, css, action + ':' + sourceKey(i))
+        : act(action, label, glyph, css, key);
     if (i.list === 'inbox') return button('edit', 'Clarify', 'arrow', 'soft');
     if (i.list === 'trash') return button('Restore', 'Restore', 'review');
     if (i.list === 'done')
       return (
         button('Reopen', 'Reopen', 'review') +
-        (space(i.space)?.timesheets === true ? button('tally', 'Tally draft', 'waiting') : '')
+        (!i[origin] && itemSpace(i)?.timesheets === true ? button('tally', 'Tally draft', 'waiting') : '')
       );
     if (['someday', 'reference', 'tickler'].includes(i.list)) return button('Revisit', 'To Inbox', 'inbox');
     if (i.list === 'event') return button('edit', 'Edit', 'edit');
@@ -212,7 +272,7 @@
     );
   }
   function meta(i) {
-    const fields = [spaceTag(i.space)];
+    const fields = [filing(i)];
     if (i.source && !i.hideSource) fields.push(esc(i.source));
     if (i.draft && i.list === 'inbox') fields.push('Decision in progress');
     if (i.series) fields.push('Repeating appointment');
@@ -231,7 +291,7 @@
     return fields.join(' · ');
   }
   function row(i) {
-    return `<article class="task"><div class="grow"><button type="button" data-action="detail" data-id="${i.id}" class="task-title">${esc(i.title)}</button><small>${meta(i)}</small></div>
+    return `<article class="task"><div class="grow">${titleButton(i)}<small>${meta(i)}</small></div>
  ${['active', 'paused'].includes(i.list) ? '<span class="badge">' + stateNames[i.list] + '</span>' : ''}
  <div class="controls">${controls(i)}</div></article>`;
   }
@@ -244,7 +304,7 @@
       items
         .map(
           (i) =>
-            `<div class="slot"><time>${i.time || 'Day'}</time><span class="stripe" style="background:${space(i.space)?.color || '#87a79e'}"></span><div class="grow">${i.other ? '<strong>' + esc(i.title) + '</strong>' : act('detail', esc(i.title), '', 'task-title', i.id)}<small>${i.other ? esc(i.other) : spaceTag(i.space)} · ${stateNames[i.list]}${i.time ? ' · ' + i.minutes + ' min' : ''}</small></div></div>`,
+            `<div class="slot"><time>${i.time || 'Day'}</time><span class="stripe" style="background:${itemSpace(i)?.color || '#87a79e'}"></span><div class="grow">${titleButton(i)}<small>${filing(i)} · ${stateNames[i.list]}${i.time ? ' · ' + i.minutes + ' min' : ''}</small></div></div>`,
         )
         .join('') || empty('No fixed commitments.', 'calendar')
     );
@@ -416,12 +476,12 @@
     );
   }
   const availability = () =>
-    combined
+    otherLists
       ? {
           ...data,
           items: [
             ...data.items,
-            ...combined
+            ...otherSchedule()
               .filter((i) => !['waiting', 'tickler'].includes(i.list))
               .map((i) => ({ ...i, list: 'event' })),
           ],
@@ -429,9 +489,11 @@
       : data;
   function dashboard() {
     const all = scoped(),
-      next = D.recommend(availability(), scope),
+      schedule = otherLists ? { ...data, items: all } : data,
       now = new Date(),
-      gap = D.gap(availability(), now);
+      matches = D.matches(schedule, scope, now),
+      next = matches[0],
+      gap = D.gap(schedule, now);
     const active = all.filter((i) => ['active', 'paused'].includes(i.list));
     const due = all.filter(
       (i) =>
@@ -440,34 +502,36 @@
         (i.date < today() || (['waiting', 'tickler'].includes(i.list) && i.date === today())),
     );
     const inbox = all.filter((i) => i.list === 'inbox');
-    const agendaItems = [...all, ...(combined || [])]
-      .filter((i) => onCalendar(i) && i.date === today())
-      .sort(byTime);
-    const isNew = !data.items.length;
+    const agendaItems = all.filter((i) => onCalendar(i) && i.date === today()).sort(byTime);
+    const isNew = !(otherLists ? all : data.items).length;
     const lastReview = data.review.finished.at(-1);
     const needsReview = lastReview ? D.shift(lastReview, 7) <= today() : data.items.length >= 5;
     const feature = next
       ? `<div class="eyebrow">Suggested next action</div><h2>${esc(next.title)}</h2><p>${meta(next)}</p>
  <details><summary>Why this action?</summary>Your context allows this action. It takes ${next.minutes} of ${gap} available minutes and fits your energy. Priority breaks ties before duration.</details>
- <div class="controls">${controls(next)}${act('ws-rank', 'Ask AI', '', 'link')}</div>`
+ <div class="controls">${controls(next)}${otherLists ? '' : act('ws-rank', 'Ask AI', '', 'link')}</div>`
       : `<div class="eyebrow">${isNew ? 'Welcome to Takkie' : 'Next action'}</div>
  <h2>${isNew ? 'What’s on your mind?' : inbox.length ? 'Make one decision.' : 'No ready action fits right now.'}</h2>
  <p>${isNew ? 'Start with a single thought. Decide what to do with it when you’re ready.' : inbox.length ? 'Choose the next step for your first unprocessed note.' : 'Check your context, review your projects or capture something new.'}</p>
- <div class="controls">${inbox.length ? act('edit', 'Clarify next', 'arrow', 'primary', inbox[0].id) : act('capture', isNew ? 'Capture a thought' : 'Quick capture', 'plus', 'primary')}</div>`;
+ <div class="controls">${inbox.length ? act(inbox[0][origin] ? 'otherItem' : 'edit', 'Clarify next', 'arrow', 'primary', inbox[0][origin] ? 'edit:' + sourceKey(inbox[0]) : inbox[0].id) : act('capture', isNew ? 'Capture a thought' : 'Quick capture', 'plus', 'primary')}</div>`;
     return (
       `<div class="eyebrow">${esc(now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>` +
       title(
         data.settings.name ? 'Hello, ' + data.settings.name : 'Today',
-        scope ? space(scope).name : 'Across all your spaces',
+        otherLists
+          ? 'Personal and all your organisations'
+          : scope
+            ? space(scope).name
+            : 'Across all your spaces',
         act('context', gap + ' min available', 'waiting', 'pill'),
       ) +
       `<div class="dashboard"><div class="stack"><section class="feature">${feature}</section>
- ${D.matches(availability(), scope, now).length > 1 ? '<section class="card"><details><summary>Other actions that fit</summary>' + rows(D.matches(availability(), scope, now).slice(1, 6)) + '</details></section>' : ''}
+ ${matches.length > 1 ? '<section class="card"><details><summary>Other actions that fit</summary>' + rows(matches.slice(1, 6)) + '</details></section>' : ''}
  ${active.length ? card('In progress', rows(active)) : ''}
  ${workspace.teamCard()}
- ${data.sweep !== 4 ? card('Gather loose ends', '<small>' + (data.sweep || 0) + ' / 4 passes · Capture first, organise later.</small>' + act('sweep', data.sweep ? 'Resume sweep' : 'Start guided sweep', 'inbox', 'link bottom-action')) : ''}
- ${needsReview ? card('Time for a Weekly Review', link('review', 'Review my lists')) : ''}
- ${card('Private Inbox', inbox.length ? row(inbox[0]) : empty('Inbox clear.', 'done'), link('inbox', inbox.length + ' to clarify'))}
+ ${!otherLists && data.sweep !== 4 ? card('Gather loose ends', '<small>' + (data.sweep || 0) + ' / 4 passes · Capture first, organise later.</small>' + act('sweep', data.sweep ? 'Resume sweep' : 'Start guided sweep', 'inbox', 'link bottom-action')) : ''}
+ ${!otherLists && needsReview ? card('Time for a Weekly Review', link('review', 'Review my lists')) : ''}
+ ${card('Private Inbox', inbox.length ? rows(inbox.slice(0, otherLists ? 5 : 1)) : empty('Inbox clear.', 'done'), link('inbox', inbox.length + ' to clarify'))}
  ${due.length ? card('Needs a check', rows(due.sort(byTime))) : ''}</div>
  <div class="stack">${card('Today’s agenda', agenda(agendaItems) + act('event', 'Add appointment', 'plus', 'link bottom-action'), link('calendar', 'Calendar'))}
  ${card(
@@ -478,48 +542,57 @@
        'done',
        all.filter((i) => i.list === 'done' && D.day(new Date(i.completed)) === today()).length + ' today',
      ],
-     ['review', data.review.step + ' / 11'],
+     ...(otherLists
+       ? [['actions', all.filter((i) => ['ready', 'active', 'paused'].includes(i.list)).length + ' actions']]
+       : [['review', data.review.step + ' / 11']]),
    ]
      .map(([k, n]) => '<div class="between stat">' + link(k) + '<small>' + n + '</small></div>')
      .join(''),
  )}</div></div>`
     );
   }
-  async function combineCalendars() {
-    if (combined) {
-      combined = null;
-      render();
-      return;
-    }
-    if (combinedBusy) return;
-    const id = generation,
-      storeAtStart = store;
-    combinedBusy = true;
-    try {
-      const other = [];
-      for (const t of tenants.filter((t) => t.id !== storeAtStart.tenant)) {
-        const snapshot = await auth.list(t.id).load();
-        if (generation !== id) return;
-        for (const i of snapshot.items.filter(onCalendar)) {
-          other.push({
-            other: t.name,
-            title: i.title,
-            list: i.list,
-            date: i.date,
-            time: i.time,
-            minutes: i.minutes,
-          });
+  // Fetch each private list using its own membership and version. Limit simultaneous reads.
+  async function loadOtherLists(session, memberships, instance) {
+    const parts = memberships
+      .filter((t) => t.id !== 'personal')
+      .map((tenant) => ({ tenant, store: session.list(tenant.id) }));
+    let index = 0;
+    async function loadNext() {
+      while (instance === generation && index < parts.length) {
+        const part = parts[index++];
+        try {
+          part.data = await part.store.load();
+        } catch {
+          part.data = null;
         }
       }
-      combined = other;
-      scope = '';
-      render();
-    } finally {
-      if (id === generation) combinedBusy = false;
     }
+    await Promise.all(Array.from({ length: Math.min(4, parts.length) }, loadNext));
+    return parts;
+  }
+  function overviewNotice() {
+    if (!otherLists) return '';
+    const missing = otherLists.filter((p) => !p.data);
+    const localPage = ['settings', 'connections', 'review', 'spaces'].includes(page);
+    return (
+      '<div class="overview-info">' +
+      '<div class="between"><span>' +
+      (localPage
+        ? 'Managing Personal · Choose a specific organisation above to manage its list.'
+        : 'All organisations · Private to you') +
+      '</span>' +
+      act('reloadCloud', 'Refresh lists', 'review', 'link') +
+      '</div>' +
+      (missing.length
+        ? '<p role="alert">Some lists could not load. Results and free time may be incomplete. Missing lists include ' +
+          missing.map((p) => esc(tenantName(p.tenant))).join(', ') +
+          '.</p>'
+        : '') +
+      '</div>'
+    );
   }
   function calendar() {
-    const timed = [...scoped().filter(onCalendar), ...(combined || [])].sort(byTime);
+    const timed = scoped().filter(onCalendar).sort(byTime);
     const month = calendarView === 'month',
       week = calendarView === 'week';
     const from = month ? calendarDay.slice(0, 8) + '01' : calendarDay;
@@ -557,9 +630,9 @@
     return (
       title(
         'Calendar',
-        combined
+        otherLists
           ? 'My calendars · private snapshot across ' +
-              tenants.length +
+              (loadedLists().length + 1) +
               ' lists. Refresh to check for changes.'
           : 'Local time · Every space contributes to availability.',
         act('event', 'Add appointment', 'plus', 'primary'),
@@ -573,15 +646,15 @@
           ['month', 'Month'],
         ],
         calendarView,
-      )}${tenants.length > 1 ? act('combine', combined ? 'Current list only' : 'Combine my calendars', 'calendar', combined ? 'soft' : '') : ''}${act('prevDay', 'Previous')}${field('From', 'calendarDate', calendarDay, 'type="date"')}${act('nextDay', 'Next')}${act('now', 'Today')}</div>${monthGrid}
+      )}${tenants.length > 1 ? act('combine', otherLists ? 'Current list only' : 'Combine my calendars', 'calendar', otherLists ? 'soft' : '') : ''}${act('prevDay', 'Previous')}${field('From', 'calendarDate', calendarDay, 'type="date"')}${act('nextDay', 'Next')}${act('now', 'Today')}</div>${monthGrid}
  <div class="stack">${days.map((d) => card(esc(dateLabel(d)), agenda(shown.filter((i) => i.date === d)))).join('')}</div>`
     );
   }
   function projects() {
-    const list = data.projects
-      .filter(visible)
+    const list = projected('projects')
       .slice()
       .sort((a, b) => Number(a.closed) - Number(b.closed));
+    const items = projected('items');
     return (
       title(
         'Projects',
@@ -591,13 +664,26 @@
       '<div class="stack">' +
       (list
         .map((p) => {
-          const connected = data.items.filter((i) => i.project === p.id && i.list !== 'trash');
+          const connected = items.filter(
+            (i) => i[origin] === p[origin] && i.project === p.id && i.list !== 'trash',
+          );
           const open = connected.filter((i) =>
             ['ready', 'active', 'paused', 'event', 'waiting', 'agenda', 'tickler'].includes(i.list),
           );
+          if (p[origin])
+            return card(
+              esc(p.name),
+              '<small>' +
+                filing(p) +
+                ' · ' +
+                (p.closed ? 'Closed' : open.length ? 'Open' : 'Needs a next step') +
+                '</small>' +
+                open.map(row).join('') +
+                act('otherProject', 'Open project', 'projects', 'link bottom-action', sourceKey(p)),
+            );
           return card(
             esc(p.name),
-            `<small>${spaceTag(p.space)} · ${p.closed ? 'Closed' : open.length ? 'Open' : 'Needs a next step'}</small>${open.map(row).join('')}${checklist(p)}<div class="inline bottom-action">${act('plan', 'Plan & checklist', 'review', '', p.id)}${p.closed ? '' : act('projectAction', 'Add next action', 'plus', 'link', p.id)}${act('toggleProject', p.closed ? 'Reopen project' : 'Close project', '', '', p.id)}</div>`,
+            `<small>${filing(p)} · ${p.closed ? 'Closed' : open.length ? 'Open' : 'Needs a next step'}</small>${open.map(row).join('')}${checklist(p)}<div class="inline bottom-action">${act('plan', 'Plan & checklist', 'review', '', p.id)}${p.closed ? '' : act('projectAction', 'Add next action', 'plus', 'link', p.id)}${act('toggleProject', p.closed ? 'Reopen project' : 'Close project', '', '', p.id)}</div>`,
           );
         })
         .join('') || empty('Add your first multi-step outcome.', 'projects')) +
@@ -703,7 +789,7 @@
     if (page === 'inbox')
       extra =
         '<div class="inline">' +
-        act('sweep', 'Guided sweep') +
+        (otherLists ? '' : act('sweep', 'Guided sweep')) +
         act('capture', 'Add a thought', 'plus', 'primary') +
         '</div>';
     if (page === 'agenda') {
@@ -802,7 +888,10 @@
   }
   function connections() {
     return (
-      title('Connections', 'Review sources privately before adding anything to this list.') +
+      title(
+        'Connections',
+        'Private connections for ' + tenantName(tenants.find((t) => t.id === store.tenant)),
+      ) +
       sources.overview() +
       '<div class="dashboard">' +
       card(
@@ -872,6 +961,30 @@
       act('endSessions', 'Sign out everywhere', '', 'danger link')
     );
   }
+  function spaceChoices() {
+    return writableLists().flatMap((part) =>
+      part.data.spaces.map((s) => [
+        otherLists ? part.tenant.id + ':' + s.id : s.id,
+        (otherLists ? tenantName(part.tenant) + ' · ' : '') + s.name,
+        s,
+      ]),
+    );
+  }
+  function chooseSpace(key) {
+    if (otherLists && key) {
+      const [id, spaceID] = key.split(':');
+      return openTenant(id, 'today', { spaceID });
+    }
+    scope = key;
+    go('today');
+  }
+  function refreshBoards() {
+    const targets = [...main.querySelectorAll('[data-commitments]')];
+    if (!targets.length) return;
+    if (!otherLists) return workspace.commitments();
+    const parts = loadedLists();
+    targets.forEach((target, n) => workspace.commitments(null, parts[n], target));
+  }
   function render() {
     const linkButton = (k) =>
       nav(
@@ -887,26 +1000,39 @@
     const showBoard =
       !scope &&
       !filter &&
-      store.tenant !== 'personal' &&
-      ['today', 'inbox', 'actions', 'waiting', 'done'].includes(page);
+      (otherLists || store.tenant !== 'personal') &&
+      ['today', 'inbox', 'actions', 'waiting', 'done', 'calendar'].includes(page);
+    const from = calendarView === 'month' ? calendarDay.slice(0, 8) + '01' : calendarDay;
+    const until =
+      calendarView === 'month' ? D.shift(from, 1, true) : calendarView === 'week' ? D.shift(from, 7) : '';
+    const boardSections = showBoard
+      ? (
+          '<div data-commitments="' +
+          page +
+          '" data-from="' +
+          esc(from) +
+          '" data-until="' +
+          esc(until) +
+          '" aria-live="polite"></div>'
+        ).repeat(otherLists ? loadedLists().length : 1)
+      : '';
     main.innerHTML = `<aside><div class="brand">${icon('logo')}Takkie</div>
  <nav aria-label="Main">${primary.map(linkButton).join('')}${linkButton('lists')}</nav>
- <div class="eyebrow">Spaces</div>${data.spaces.map((s) => act('scope', dot(s) + esc(s.name), '', s.id === scope ? 'selected' : '', s.id)).join('')}
+ <div class="eyebrow">Spaces</div>${spaceChoices()
+   .map(([key, label, s]) => act('scope', dot(s) + esc(label), '', key === scope ? 'selected' : '', key))
+   .join('')}
  ${nav('spaces', 'Manage spaces')}<div class="rail-end">${linkButton('connections')}${linkButton('settings')}${accountButton()}<small>${icon('lock')}${esc(store.label)}</small></div></aside>
- <main><div class="organisation">${icon('teams')}<select name="tenant" aria-label="Organisation">${opts(
-   tenants.map((t) => [t.id, t.id === 'personal' ? 'Personal' : t.name + ' · ' + t.id.slice(0, 6)]),
-   store.tenant,
- )}</select>${act('page', 'Manage', '', 'link', 'settings')}${act('logout', 'Sign out', 'lock', 'link')}</div><header><select name="scope" aria-label="View work in" ${page === 'review' ? 'disabled' : ''}>${opts([['', 'All my work'], ...data.spaces.map((s) => [s.id, s.name])], scope)}</select>
+ <main><div class="organisation">${icon('teams')}<select name="tenant" aria-label="Organisation">${tenantOptions()}</select>${act('page', 'Manage', '', 'link', 'settings')}${act('logout', 'Sign out', 'lock', 'link')}</div><header><select name="scope" aria-label="View work in" ${page === 'review' ? 'disabled' : ''}>${opts([['', otherLists ? 'All spaces' : 'All my work'], ...spaceChoices()], scope)}</select>
  <div class="inline">${act('page', '', 'search', 'icon', 'search', 'Search')}${act('capture', 'Capture', 'plus', 'primary')}${act('page', '', 'settings', 'icon', 'settings', 'Settings')}</div></header>
- <section class="content">${view()}${showBoard ? '<div data-commitments="' + page + '" aria-live="polite"></div>' : ''}</section></main>
+ <section class="content">${overviewNotice()}${view()}${boardSections}</section></main>
  <nav class="bottom" aria-label="Mobile">${['today', 'inbox', 'actions', 'calendar', 'lists'].map(linkButton).join('')}</nav>`;
-    if (showBoard) workspace.commitments();
+    if (showBoard) refreshBoards();
     document.title = labels[page] + ' · Takkie';
     if (page === 'search') $('input[name=search]').focus();
   }
-  function go(k) {
+  function go(k, fromDate) {
     if (k === 'review') scope = '';
-    if (k === 'calendar') calendarDay = today();
+    if (k === 'calendar') calendarDay = fromDate || today();
     filter = '';
     page = k;
     render();
@@ -937,6 +1063,39 @@
   const newSpaceInputs = (s = {}) =>
     field('Space name', 'spaceName', s.name, 'maxlength="60"') +
     field('Colour', 'color', s.color || '#21846e', 'type="color"');
+  function chooseDestination() {
+    return otherLists
+      ? pick(
+          'Save in',
+          'captureTenant',
+          writableLists().map((p) => [p.tenant.id, tenantName(p.tenant)]),
+          'personal',
+        )
+      : '';
+  }
+  function changeDestination(id) {
+    const d = targetList(id).data;
+    const form = $('#editor');
+    form.elements.space.innerHTML = opts(
+      [['', 'Unfiled · Private'], ...d.spaces.map((s) => [s.id, s.name]), ['new', '+ New space']],
+      '',
+    );
+    const options = (key, list) => {
+      const el = form.querySelector('#' + key);
+      if (el) el.innerHTML = list.map((v) => '<option value="' + esc(v) + '"></option>').join('');
+    };
+    options(
+      'outcomes',
+      d.projects.filter((p) => !p.closed).map((p) => p.name),
+    );
+    options('categories', [...new Set(d.items.map((i) => i.category).filter(Boolean))]);
+    for (const key of ['spaceName', 'category']) if (form.elements[key]) form.elements[key].value = '';
+    fields();
+  }
+  function writePart(id) {
+    if (!id || id === store.tenant) return null;
+    return targetList(id);
+  }
   function destination(k) {
     return (
       pick('Space', 'space', [...spaceList(), ['new', '+ New space']], k) +
@@ -967,7 +1126,7 @@
       'Quick capture',
       `<label>What’s on your mind?<textarea autofocus name="title" required maxlength="300" placeholder="A thought, task or question…">${esc(text)}</textarea></label>
  ${window.SpeechRecognition || window.webkitSpeechRecognition ? '<div class="inline">' + act('dictate', 'Dictate', 'mic', 'link') + act('command', 'Voice command', 'mic', 'link') + '</div>' : ''}
- ${destination(scope)}
+ ${chooseDestination()}${destination(scope)}
  ${store.tenant !== 'personal' ? act('ws-request', 'Capture for a teammate', 'teams', 'link') : ''}
  <small>${icon('lock')}Only you · You can clarify this later.</small>`,
       'Save to Inbox',
@@ -1097,7 +1256,7 @@
     const form = `${inbox ? '<blockquote>' + esc(i.input) + '</blockquote>' + act('ws-clarify', 'Suggest a next action', '', 'link', i.id) + '<p>Is there an action? If you can finish in two minutes, do it now and choose Done.</p>' : ''}
  ${event ? '<input type="hidden" name="list" value="event">' : pick('Decision', 'list', options, i.list)}
  ${field(event ? 'Appointment' : 'Next action or title', 'title', i.title, 'required autofocus maxlength="300"')}
- ${destination(p?.space || i.space || (i.id ? '' : scope))}
+ ${!i.id && !p ? chooseDestination() : ''}${destination(p?.space || i.space || (i.id ? '' : scope))}
  <div data-for="ready done waiting agenda active paused event">
  ${field('Project outcome · optional', 'outcome', p?.name || outcome(i)?.name, 'maxlength="160" list="outcomes"')}
  <datalist id="outcomes">${data.projects
@@ -1225,15 +1384,18 @@
   function destinationId(d, v) {
     return v.space === 'new' ? D.space(d, v.spaceName, v.color) : v.space || '';
   }
-  async function commit(mutator, message, target) {
+  async function commit(mutator, message, target, part = null) {
     if (saving) return;
-    const active = store;
+    const sessionStore = store,
+      active = part?.store || store,
+      base = part?.data || data;
+    if (part && !loadedLists().includes(part)) throw Error('Choose an available list.');
     saving = true;
     try {
-      const copy = structuredClone(data);
+      const copy = structuredClone(base);
       let next = mutator(copy) || copy;
-      if (store.tenant !== 'personal' && next === copy) {
-        const prior = new Set(data.items.map((i) => i.id));
+      if (active.tenant !== 'personal' && next === copy) {
+        const prior = new Set(base.items.map((i) => i.id));
         for (const i of next.items) {
           if (!prior.has(i.id)) {
             const target = next.spaces.find((s) => s.id === i.space);
@@ -1242,14 +1404,14 @@
           }
         }
       }
-      next.revision = data.revision + 1;
+      next.revision = base.revision + 1;
       D.validate(next);
       try {
         await active.save(next);
       } catch (e) {
-        if (!e.stale || store !== active || next !== copy) throw e;
-        const proposal = await active.resolve(data, next, ({ title, field, saved, mine }) => {
-          if (store !== active) return;
+        if (!e.stale || store !== sessionStore || next !== copy) throw e;
+        const proposal = await active.resolve(base, next, ({ title, field, saved, mine }) => {
+          if (store !== sessionStore) return;
           const pick = prompt(
             'Both sessions edited ' +
               field +
@@ -1262,7 +1424,7 @@
           );
           return pick === '1' ? 'saved' : pick === '2' ? 'mine' : undefined;
         });
-        if (store !== active) return;
+        if (store !== sessionStore) return;
         if (
           !proposal.changes.length ||
           !confirm(
@@ -1275,8 +1437,9 @@
         next = proposal.merged;
         await active.save(next, proposal.version);
       }
-      if (active !== store) return;
-      data = next;
+      if (sessionStore !== store) return;
+      if (part) part.data = next;
+      else data = next;
       if (sheet.open) close();
       if (
         scope &&
@@ -1287,9 +1450,9 @@
       else render();
       flash(message);
     } catch (e) {
-      if (store === active) error(e);
+      if (store === sessionStore) error(e);
     } finally {
-      if (store === active) saving = false;
+      if (store === sessionStore) saving = false;
     }
   }
   function submit(f, button) {
@@ -1310,7 +1473,7 @@
       }, 'Source preferences saved.');
     if (mode === 'series')
       return commit((d) => {
-        D.changeSeries(d, k, v, combined || []);
+        D.changeSeries(d, k, v, otherSchedule());
       }, 'Series updated.');
     if (mode === 'consent') return authorise('allow', v.consentSpace);
     if (mode === 'split' || mode === 'merge') {
@@ -1417,6 +1580,7 @@
           },
           'Saved to your private Inbox.',
           'inbox',
+          writePart(v.captureTenant),
         );
       case 'space':
         return commit((d) => {
@@ -1427,9 +1591,14 @@
           );
         }, 'Space saved.');
       case 'project':
-        return commit((d) => {
-          D.project(d, v.outcome, destinationId(d, v));
-        }, 'Project saved.');
+        return commit(
+          (d) => {
+            D.project(d, v.outcome, destinationId(d, v));
+          },
+          'Project saved.',
+          null,
+          writePart(v.captureTenant),
+        );
       case 'context':
         return commit((d) => {
           d.settings = { ...v, name: v.name.trim(), minutes: Number(v.minutes), buffer: Number(v.buffer) };
@@ -1443,13 +1612,17 @@
             const key = k || D.capture(d, v.title, v.space).id;
             const changed = D.decide(d, key, v);
             const appointments = D.appointments(d, changed, v.pattern, Number(v.count));
-            const schedule = { ...d, items: [...d.items, ...(combined || [])] };
+            const schedule = {
+              ...d,
+              items: [...d.items, ...otherSchedule(k ? store.tenant : v.captureTenant)],
+            };
             const conflicts = appointments.flatMap((i) => D.overlaps(schedule, i));
             if (conflicts.length)
               throw Error('Time overlaps with ' + conflicts[0].title + '. Choose another time.');
           },
           'Saved.',
           '',
+          k ? null : writePart(v.captureTenant),
         );
       case 'checklistImport': {
         if (store.tenant !== 'personal') throw Error('Switch to Personal to import a checklist.');
@@ -1514,9 +1687,9 @@
     tenants = [];
     scope = query = filter = '';
     calendarDay = today();
-    combined = null;
+    otherLists = null;
+    returnList = 'personal';
     calendarView = 'agenda';
-    combinedBusy = false;
     clearTimeout(timer);
     notice.textContent = '';
     if (sheet.open) close();
@@ -1600,7 +1773,14 @@
     const area = $('#social');
     if (area) googleOption(area);
   }
-  async function openTenant(id, where = 'today') {
+  function switchList(id, where = page) {
+    return openTenant(id, where, {
+      calendarDay,
+      calendarView,
+      previous: otherLists ? returnList : store.tenant,
+    });
+  }
+  async function openTenant(id, where = 'today', restore = {}) {
     const instance = ++generation;
     saving = true;
     wipe();
@@ -1608,15 +1788,25 @@
     try {
       const current = await auth.memberships();
       if (instance !== generation) return;
-      if (!current.tenants.some((t) => t.id === id)) throw Error('This organisation is no longer available.');
-      const next = auth.list(id);
-      const loaded = await next.load();
+      const aggregate = id === 'all' && current.tenants.length > 1;
+      const base = id === 'all' ? 'personal' : id;
+      if (!current.tenants.some((t) => t.id === base))
+        throw Error('This organisation is no longer available.');
+      const next = auth.list(base);
+      const [loaded, others] = await Promise.all([
+        next.load(),
+        aggregate ? loadOtherLists(auth, current.tenants, instance) : null,
+      ]);
       if (instance !== generation) return;
       store = next;
       tenants = current.tenants;
       data = loaded;
+      otherLists = others;
+      if (aggregate && tenants.some((t) => t.id === restore.previous)) returnList = restore.previous;
+      if (restore.spaceID && space(restore.spaceID)) scope = restore.spaceID;
+      if (restore.calendarView) calendarView = restore.calendarView;
       main.className = '';
-      go(where);
+      go(where, restore.calendarDay);
       if (pendingConsent) {
         await consentPanel();
         return;
@@ -1653,7 +1843,10 @@
       lastActive = Date.now();
       deadline = lastActive + 55 * 60000;
       auth = ListStore.session(user, () => signOut('Your access changed. Sign in again.'));
-      await openTenant('personal', location.hash === '#delete-account' ? 'settings' : 'today');
+      await openTenant(
+        pendingConsent || location.hash === '#delete-account' ? 'personal' : 'all',
+        location.hash === '#delete-account' ? 'settings' : 'today',
+      );
     } catch (e) {
       if (instance !== generation) return;
       status.textContent = e.message;
@@ -1766,6 +1959,27 @@
   }
   function orgPanel() {
     const t = tenants.find((t) => t.id === store.tenant);
+    const memberRows = tenants
+      .map((m) => {
+        const current = m.id === selection();
+        const name = tenantName(m);
+        return (
+          '<li' +
+          (current ? ' aria-current="true"' : '') +
+          '><div class="grow"><strong>' +
+          esc(m.name) +
+          '</strong><small>' +
+          esc(m.role) +
+          (m.id === 'personal' ? '' : ' · ' + esc(m.id.slice(0, 6))) +
+          (m.offer ? ' · Ownership offered' : '') +
+          '</small></div>' +
+          (current
+            ? '<span class="badge">Current</span>'
+            : act('switchList', 'Switch', '', '', m.id, 'Switch to ' + name)) +
+          '</li>'
+        );
+      })
+      .join('');
     const owner =
       t.role === 'owner'
         ? act('invite', 'Invite member', 'plus') +
@@ -1780,7 +1994,9 @@
             : '';
     return card(
       'Organisations',
-      `<p>${esc(t.name)} · ${esc(t.role)}</p>${t.offer ? '<p>You have been offered ownership. This includes managing memberships, shared spaces and AI settings. Existing invitation codes will expire if you accept.</p><div class="inline">' + act('acceptOwner', 'Accept ownership') + act('declineOwner', 'Decline offer') + '</div>' : ''}<p>Your list in each organisation is visible only to you.</p>${t.id === 'personal' ? '' : '<small>Organisation ID · ' + esc(t.id) + '</small>'}<div class="inline bottom-action">${owner}${act('create', 'Create organisation', 'teams')}${act('join', 'Join with code')}</div>`,
+      `<p>Your list in each organisation is private to you.</p><ul class="membership-list" aria-label="Your organisations">${memberRows}</ul>
+      ${tenants.length > 1 && !otherLists ? act('switchList', 'View all organisations', 'today', 'link', 'all') : ''}
+      ${otherLists ? '<p>Viewing all organisations. Switch to one to manage its members and settings.</p>' : t.id === 'personal' ? '' : '<p><b>' + esc(t.name) + ' · ' + esc(t.role) + '</b></p>'}${t.offer ? '<p>You have been offered ownership. This includes managing memberships, shared spaces and AI settings. Existing invitation codes will expire if you accept.</p><div class="inline">' + act('acceptOwner', 'Accept ownership') + act('declineOwner', 'Decline offer') + '</div>' : ''}${t.id === 'personal' ? '' : '<small>Organisation ID · ' + esc(t.id) + '</small>'}<div class="inline bottom-action">${owner}${act('create', 'Create organisation', 'teams')}${act('join', 'Join with code')}</div>`,
     );
   }
   async function manage(action, values = {}) {
@@ -1864,19 +2080,31 @@
     const current = store;
     try {
       const currentUser = await auth.memberships();
-      if (
-        current === store &&
-        combined &&
-        tenants.some((t) => !currentUser.tenants.some((a) => a.id === t.id))
-      ) {
-        combined = null;
-        if (sheet.open) close();
-        tenants = currentUser.tenants;
-        render();
+      if (current !== store) return;
+      const incoming = currentUser.tenants;
+      if (!incoming.some((t) => t.id === current.tenant))
+        return signOut('Your access changed. Sign in again.');
+      const changed =
+        tenants.length !== incoming.length ||
+        tenants.some(
+          (t) =>
+            !incoming.some(
+              (n) => n.id === t.id && n.name === t.name && n.role === t.role && n.offer === t.offer,
+            ),
+        );
+      if (changed) {
+        if (otherLists) {
+          // Drop the old projections before reloading, including open editors on revoked lists.
+          return switchList('all');
+        }
+        const previous = tenants.find((t) => t.id === current.tenant);
+        const fresh = incoming.find((t) => t.id === current.tenant);
+        if ((previous.role !== fresh.role || previous.offer !== fresh.offer) && sheet.open) close();
+        tenants = incoming;
+        if (page === 'settings' || page === 'calendar') render();
+        else $('select[name=tenant]').innerHTML = tenantOptions();
       }
-      if (current === store && current.tenant !== 'personal' && !sheet.open) workspace.commitments();
-      if (current === store && !currentUser.tenants.some((t) => t.id === current.tenant))
-        signOut('Your access changed. Sign in again.');
+      if (!sheet.open) refreshBoards();
     } catch {
       if (current === store) signOut('Unable to verify your access. Please sign in again.');
     } finally {
@@ -1992,9 +2220,48 @@
       case 'page':
         return go(k);
       case 'scope':
-        scope = k;
-        if (scope) combined = null;
-        return go('today');
+        return chooseSpace(k);
+      case 'switchList':
+        return switchList(k, 'settings');
+      case 'otherTeam': {
+        const expected = generation + 1;
+        await switchList(k);
+        if (expected === generation && store?.tenant === k) return workspace.click('ws-team', '');
+        return;
+      }
+      case 'otherProject': {
+        const [org, id] = k.split(':');
+        const expected = generation + 1;
+        await switchList(org, 'projects');
+        if (expected !== generation || store?.tenant !== org) return;
+        const current = data.projects.find((p) => p.id === id);
+        if (current) return projectPlan(current);
+        return flash('This project is no longer available.');
+      }
+      case 'otherDetail':
+      case 'otherItem': {
+        const [operation, org, id] = (action === 'otherDetail' ? 'detail:' + k : k).split(':');
+        const part = loadedLists().find((p) => p.tenant.id === org);
+        if (!part?.data.items.some((x) => x.id === id)) return;
+        if (operation === 'detail' || operation === 'edit') {
+          const expected = generation + 1;
+          await switchList(org);
+          if (expected !== generation || store?.tenant !== org) return;
+          const current = item(id);
+          if (!current) return flash('This item is no longer in the list.');
+          return operation === 'detail' ? detail(current) : edit(current);
+        }
+        if (['Start', 'Pause', 'Resume', 'Complete', 'Restore', 'Reopen', 'Revisit'].includes(operation))
+          return commit(
+            (d) => {
+              D.change(d, id, operation);
+            },
+            'List updated.',
+            null,
+            part,
+          );
+        return;
+      }
       case 'capture':
         return capture();
       case 'close':
@@ -2282,7 +2549,7 @@
       case 'plan':
         return projectPlan(data.projects.find((p) => p.id === k));
       case 'combine':
-        return combineCalendars();
+        return switchList(otherLists ? returnList : 'all');
       case 'checkIn':
         close();
         return go(k);
@@ -2314,7 +2581,8 @@
         return modal(
           'project',
           'New project',
-          field('What would done look like?', 'outcome', '', 'required autofocus maxlength="160"') +
+          chooseDestination() +
+            field('What would done look like?', 'outcome', '', 'required autofocus maxlength="160"') +
             destination(scope),
           'Save project',
         );
@@ -2365,7 +2633,7 @@
         return;
       }
       case 'reloadCloud':
-        return openTenant(store.tenant);
+        return switchList(selection());
 
       default:
         return commit((d) => {
@@ -2494,6 +2762,7 @@
         if (el.isConnected) el.checked = !el.checked;
       });
     }
+    if (el.name === 'captureTenant') return changeDestination(el.value);
     if (el.name === 'collection') sources.routeFields(el);
     if (el.name === 'consentTenant' && pendingConsent && !saving) {
       $('#editor').dataset.mode = 'switching';
@@ -2501,17 +2770,13 @@
     }
     if (el.name === 'tenant') {
       if (saving) {
-        el.value = store.tenant;
+        el.value = selection();
         return;
       }
-      return openTenant(el.value);
+      return switchList(el.value);
     }
     if (el.type === 'file' && el.name !== 'supportFile') return fileInput(el).catch(error);
-    if (el.name === 'scope') {
-      scope = el.value;
-      if (scope) combined = null;
-      go('today');
-    }
+    if (el.name === 'scope') return chooseSpace(el.value);
     if (el.name === 'calendarView') {
       calendarView = el.value;
       render();

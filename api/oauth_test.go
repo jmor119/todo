@@ -14,6 +14,13 @@ func jsonReply(x any) *http.Response {
 	v, _ := json.Marshal(x)
 	return &http.Response{Body: io.NopCloser(strings.NewReader(string(v))), StatusCode: 200}
 }
+func TestGoogleAccessIsServiceSpecific(t *testing.T) {
+	const read = "openid https://www.googleapis.com/auth/calendar.readonly"
+	const write = read + " https://www.googleapis.com/auth/calendar.events.owned"
+	if googleAccess("gmail", false, read) || googleAccess("gcal", true, read) || googleAccess("gcal", false, "openid email") || !googleAccess("gcal", false, read) || !googleAccess("gcal", true, write) {
+		t.Fatal("incorrect scope check")
+	}
+}
 func TestConnectionScopeAndRedaction(t *testing.T) {
 	p := newPilot(t)
 	p.svc.hub = &connectorHub{map[string]oauthApp{"google": {"app-id", "secret-fixture"}}, "http://127.0.0.1:4173/return.html"}
@@ -22,6 +29,9 @@ func TestConnectionScopeAndRedaction(t *testing.T) {
 	v := u.Query()
 	if u.Host != "accounts.google.com" || v.Get("code_challenge_method") != "S256" || strings.Contains(u.String(), "secret-fixture") || v.Get("state") == "" {
 		t.Fatal("unsafe redirect")
+	}
+	if v.Get("include_granted_scopes") != "false" || strings.Contains(v.Get("scope"), "calendar") || !strings.Contains(v.Get("scope"), "gmail.metadata") {
+		t.Fatal("Gmail must request only this connection's permissions")
 	}
 	finish := obj{"action": "finish", "code": "single-use", "version": start["version"], "state": "wrong"}
 	p.call("bob", "connections", finish, 403)
@@ -34,7 +44,7 @@ func TestConnectionScopeAndRedaction(t *testing.T) {
 			if r.ParseForm() != nil || challenge(r.Form.Get("code_verifier")) != v.Get("code_challenge") || r.Form.Get("client_secret") != "secret-fixture" {
 				t.Fatal("incorrect verifier or application")
 			}
-			return jsonReply(obj{"access_token": "sensitive-token", "refresh_token": "rotating-token", "expires_in": 3600}), nil
+			return jsonReply(obj{"scope": "openid email https://www.googleapis.com/auth/gmail.metadata", "access_token": "sensitive-token", "refresh_token": "rotating-token", "expires_in": 3600}), nil
 		}
 		if r.Header.Get("Authorization") != "Bearer sensitive-token" {
 			t.Fatal("missing token")
@@ -74,6 +84,9 @@ func TestConnectionScopeAndRedaction(t *testing.T) {
 	}
 	links := data["links"].([]any)
 	id := links[0].(map[string]any)["id"]
+	if data["linked"] != id {
+		t.Fatal("missing approved account")
+	}
 	if len(p.call("owner", "connections", nil, 200)["links"].([]any)) > 0 {
 		t.Fatal("organisation owner sees private connections")
 	}

@@ -70,7 +70,7 @@ async function open(t, saved = null, signedOut = false, google = false) {
   }
   const email = 'test@example.test';
   const lists = { personal: saved };
-  const org = { name: 'Studio', role: 'owner', id: 'b'.repeat(32) };
+  fixture.lists = lists;
   w.localStorage.setItem(key, 'private record from an older install');
   w.fetch = async (url, req) => {
     fixture.calls.push(url);
@@ -91,6 +91,11 @@ async function open(t, saved = null, signedOut = false, google = false) {
     if (fixture.blocked) return new Response(null, { status: 401 });
     if (url === '/api/v1/tenants') {
       if (body.action === 'create') {
+        const org = {
+          name: body.name,
+          role: 'owner',
+          id: String.fromCharCode(97 + fixture.tenants.length).repeat(32),
+        };
         fixture.tenants.push(org);
         return Response.json(org);
       }
@@ -99,6 +104,8 @@ async function open(t, saved = null, signedOut = false, google = false) {
     }
     if (url.endsWith('/connections')) return Response.json(fixture.source(body));
     if (url.endsWith('/ai') || url.endsWith('/team')) {
+      if (!fixture.workspace && url.endsWith('/team') && req.method === 'GET')
+        return Response.json({ me: 'a', members: [], items: [] });
       assert(fixture.workspace);
       return Response.json(fixture.workspace(url, req.method, body, req.headers['X-Loops-Tenant']));
     }
@@ -398,6 +405,154 @@ test('requires verification before reading a list, ignores old device data, clea
   assert.equal(a.w.localStorage.getItem(key), 'private record from an older install');
   assert.equal(a.w.sessionStorage.length, 0);
 });
+test('Settings lists all memberships and limits management to the chosen organisation', async (t) => {
+  const a = await open(t);
+  await a.click('Manage');
+  for (const name of ['Family', 'Studio', 'Studio']) {
+    await a.click('Create organisation');
+    a.set('name', name);
+    await a.click('Create');
+  }
+  const list = () => a.d.querySelector('[aria-label="Your organisations"]');
+  assert.equal(list()?.querySelectorAll('li').length, 4);
+  assert.equal(list().querySelectorAll('[aria-current="true"]').length, 1);
+  assert.match(list().textContent, /Family/);
+  assert.match(list().textContent, /cccccc/);
+  assert.match(list().textContent, /dddddd/);
+  a.fixture.tenants[1].role = 'member';
+  await a.click('Switch to Family · bbbbbb');
+  assert.equal(a.field('tenant').value, 'b'.repeat(32));
+  a.has('Leave organisation');
+  assert(!a.d.body.textContent.includes('Invite member'));
+  await a.click('Switch to Personal');
+  assert.equal(a.field('tenant').value, 'personal');
+  assert(!a.d.body.textContent.includes('Leave organisation'));
+});
+test('All organisations combines Today, Calendar and lists while keeping writes scoped', async (t) => {
+  const D = require('../app/domain.js');
+  const a = await open(t, null, true);
+  const date = D.day(new Date());
+  const names = ['Home', 'Work', 'Family', 'Studio'];
+  for (const [n, name] of names.entries()) {
+    const id = n ? String(n).repeat(32) : 'personal';
+    if (n) a.fixture.tenants.push({ id, name, role: 'owner' });
+    const data = D.blank();
+    const entry = D.capture(data, name + ' call');
+    D.decide(data, entry.id, {
+      list: 'event',
+      title: entry.title,
+      date,
+      time: '0' + (9 - n) + ':00',
+      minutes: 15,
+    });
+    const note = D.capture(data, name + ' note');
+    if (n) note.id = JSON.parse(a.fixture.lists.personal).items[0].id;
+    a.fixture.lists[id] = JSON.stringify(data);
+  }
+  a.fixture.workspace = (_url, _method, _body, id) => ({
+    me: 'a',
+    members: [],
+    items:
+      id === '3'.repeat(32)
+        ? [{ kind: 'delegate', from: 'b', to: 'a', date, state: 'Accepted', title: 'Finish team work' }]
+        : [],
+  });
+  await a.login();
+  a.has('Finish team work');
+  assert.equal(a.field('tenant').value, 'all');
+  const titles = () => [...a.d.querySelectorAll('.slot .task-title')].map((b) => b.textContent);
+  const expected = names.map((x) => x + ' call').reverse();
+  assert.deepEqual(titles(), expected);
+  await a.click('Calendar', 'aside');
+  assert.deepEqual(titles(), expected);
+  a.set('calendarView', 'week');
+  a.set('tenant', '1'.repeat(32));
+  await tick();
+  assert.equal(a.field('calendarView').value, 'week');
+  assert.deepEqual(titles(), ['Work call']);
+  assert(!a.d.body.textContent.includes('Finish team work'));
+  a.set('tenant', 'all');
+  await tick();
+  assert.deepEqual(titles(), expected);
+  await a.click('Inbox', 'aside');
+  for (const name of names) a.has(name + ' note');
+  const previous = a.save();
+  await a.click('Capture');
+  a.set('title', 'For Studio');
+  a.set('captureTenant', '3'.repeat(32));
+  await a.click('Save to Inbox');
+  assert.equal(a.save(), previous);
+  assert.equal(JSON.parse(a.fixture.lists['3'.repeat(32)]).items[0].title, 'For Studio');
+  assert.equal(a.field('tenant').value, 'all');
+  await a.click('Family note');
+  assert.equal(a.field('tenant').value, '2'.repeat(32));
+  assert.match(a.d.querySelector('dialog').textContent, /Family note/);
+  assert(!a.d.body.textContent.includes('Studio note'));
+  await a.click('Close');
+  a.set('tenant', 'all');
+  await tick();
+  a.fixture.tenants = a.fixture.tenants.filter((t) => t.name !== 'Studio');
+  Object.defineProperty(a.d, 'hidden', { value: false });
+  a.w.dispatchEvent(new a.w.Event('focus'));
+  await tick();
+  assert(!a.d.body.textContent.includes('Studio note'));
+  assert(!a.d.body.textContent.includes('For Studio'));
+  await a.click('Sign out');
+  assert(!a.d.body.textContent.includes('Family note'));
+});
+test('cross-list suggestions, updates, search, conflicts and incomplete reads stay private', async (t) => {
+  const D = require('../app/domain.js');
+  const a = await open(t, null, true);
+  const team = 'a'.repeat(32),
+    unavailable = 'b'.repeat(32);
+  a.fixture.tenants.push(
+    { id: team, name: 'Team <one>', role: 'member' },
+    { id: unavailable, name: 'Unavailable', role: 'owner' },
+  );
+  a.fixture.lists[unavailable] = '{}';
+  const tasks = D.blank();
+  const s = D.space(tasks, 'Calls');
+  const next = D.capture(tasks, 'Arrange pickup', s);
+  D.decide(tasks, next.id, {
+    list: 'ready',
+    title: next.title,
+    space: s,
+    minutes: 2,
+    context: 'Anywhere',
+    energy: 'Low',
+    outcome: 'Dispatch order',
+  });
+  a.fixture.lists[team] = JSON.stringify(tasks);
+  await a.login();
+  a.has('Some lists could not load');
+  a.has('Arrange pickup');
+  assert(!a.d.querySelector('.feature [data-action="ws-rank"]'));
+  await a.click('Start', '.feature');
+  assert.equal(JSON.parse(a.fixture.lists[team]).items[0].list, 'active');
+  assert.equal(a.save(), null);
+  await a.click('Projects', 'aside');
+  a.has('Dispatch order');
+  a.has('Team <one>');
+  await a.click('Search');
+  a.set('search', 'pickup');
+  a.has('Arrange pickup');
+  await a.click('Calendar', 'aside');
+  await a.click('Add appointment');
+  a.set('captureTenant', team);
+  a.set('space', s);
+  a.set('title', 'Office visit');
+  a.set('time', '14:30');
+  await a.click('Save');
+  a.has('Office visit');
+  assert.equal(JSON.parse(a.fixture.lists[team]).items[0].space, s);
+  assert.equal(a.save(), null);
+  await a.click('Add appointment');
+  a.set('title', 'Home visit');
+  a.set('time', '14:35');
+  await a.click('Save');
+  a.has('Time overlaps with Team <one> · Office visit');
+  assert.equal(a.save(), null);
+});
 test('organisation switching clears previous work, loss of access closes the list', async (t) => {
   const a = await open(t);
   await a.click('Capture');
@@ -548,6 +703,63 @@ test('combined calendar includes personal events privately and clears after swit
   assert(a.d.querySelectorAll('.month-grid button').length >= 28);
   await a.click('Current list only');
   assert(!a.d.body.textContent.includes('Home meeting'));
+});
+test('Connections offers only configured services, scopes and calendar confirmation', async (t) => {
+  const a = await open(t);
+  a.w.BroadcastChannel = class {
+    constructor() {
+      a.fixture.channel = this;
+    }
+    close() {}
+    postMessage() {}
+  };
+  const book = { links: [], available: {}, callback: 'http://localhost/return.html', version: 'one' };
+  const state = 'a'.repeat(64);
+  a.fixture.source = (body) => {
+    if (body.action === 'begin') {
+      a.fixture.begin = body;
+      return { url: 'https://accounts.google.com/o/oauth2/v2/auth?state=' + state, version: 'two' };
+    }
+    if (body.action === 'finish') {
+      assert.equal(body.code, 'approval');
+      assert.equal(body.state, state);
+      return {
+        ...book,
+        version: 'three',
+        linked: 'link',
+        links: [{ id: 'link', label: 'Gmail', provider: 'gmail', routes: {} }],
+      };
+    }
+    if (body.action === 'collections')
+      return { collections: [{ id: 'INBOX', name: 'Inbox' }], version: 'three' };
+    return book;
+  };
+  await a.click('Connections', 'aside');
+  await a.click('Add account');
+  a.has('No services are available');
+  assert(!a.d.querySelector('dialog').textContent.includes('return.html'));
+  await a.click('Close');
+  book.available = { gmail: true, gcal: true };
+  await a.click('Add account');
+  assert.deepEqual(
+    [...a.field('provider').options].map((e) => e.text),
+    ['Gmail', 'Google Calendar'],
+  );
+  assert(a.field('writable').disabled);
+  a.set('provider', 'gcal');
+  assert(!a.field('writable').disabled);
+  assert(!a.field('writable').checked);
+  a.field('writable').click();
+  a.set('provider', 'gmail');
+  assert(a.field('writable').disabled);
+  await a.click('Next');
+  assert.equal(a.fixture.begin.writable, false);
+  assert.equal(a.fixture.begin.label, 'Gmail');
+  a.has('Continue to Gmail');
+  a.fixture.channel.onmessage({ data: { state, code: 'approval' } });
+  await tick();
+  assert.equal(a.field('collection').value, 'INBOX');
+  assert(!a.field('auto').checked);
 });
 test('one account source can be mapped to two private spaces without duplicate captures', async (t) => {
   const D = require('../app/domain.js');

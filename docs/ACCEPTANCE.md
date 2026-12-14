@@ -2,9 +2,13 @@
 
 Use dedicated test accounts and synthetic data. Record the release, platform, result and any redacted error. Keep passwords, keys, calendar IDs and recordings out of reports.
 
+## All organisations
+
+Create three organisations, including two with the same name. Check roles and short IDs in Settings. Add a private task and appointment to each list and to Personal. Sign back in and check the combined Today and Calendar order. Filter to one organisation, return to All organisations and check the date stays selected. Capture into a specific organisation and complete a task. Confirm the original lists, exports and other members show only their authorised data. Remove a membership from a second session and return to the first. The previous organisation's items must disappear.
+
 ## Identity and sources
 
-1. Configure separate clients as described in [Release](RELEASE.md#account-connections). Test first and returning Google users, denial, a verified password user and a signed-out reload. Delete a disposable account after signing in again. An owner with other team members must transfer first.
+1. Check the project-specific Google callbacks and client registration as described in [Release](RELEASE.md#account-connections). Test first and returning Google users, denial, a verified password user and a signed-out reload. Delete a disposable account after signing in again. An owner with other team members must transfer first.
 2. Attach two calendars and two mailboxes. Map one calendar to two private spaces. Opt in to sync on one source only. Deliver a synthetic email, refresh and verify one private subject without the body. Inspect the same team as a second user. No import should be visible. Confirm an explicit share shows only the reviewed fields.
 3. Add an all-day event and a repeating timed meeting. Move one occurrence, refresh twice and verify its local date, time and single entry. Try a conflicting local change. Check review before overwrite, including across daylight-saving changes. Confirm a new personal appointment in the selected writable calendar. Change it remotely and verify an outdated edit is refused. Declining the prompt must cause no provider write.
 4. Connect two Jira sites and two Go workspaces. Include open, closed, assigned and unassigned tasks. Page the active user's open assignments twice and check for duplicates. Revoke a grant, wait for token expiry, reconnect and repeat. Confirm no other tenant can read or refresh the connection.

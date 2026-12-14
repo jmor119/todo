@@ -64,15 +64,26 @@ window.LoopsWorkspace = function (ui) {
     }
   }
   // Render live commitments alongside private tasks without duplicating board records in exports.
-  let sequence = 0;
-  async function commitments(fresh) {
-    const target = document.querySelector('[data-commitments]');
+  const boardRequests = new WeakMap();
+  async function commitments(fresh, source, target = document.querySelector('[data-commitments]')) {
     if (!target) return;
     const { store } = ui.current;
-    const id = ++sequence;
-    const current = () => id === sequence && store === ui.current.store && target.isConnected;
+    const token = {};
+    boardRequests.set(target, token);
+    const current = () =>
+      boardRequests.get(target) === token && store === ui.current.store && target.isConnected;
+    const review = source
+      ? act(
+          'otherTeam',
+          'Review on team board',
+          'teams',
+          '',
+          source.store.tenant,
+          'Review ' + source.tenant.name + ' on team board',
+        )
+      : btn('team', 'Review on team board');
     try {
-      const snapshot = fresh || (await store.team());
+      const snapshot = fresh || (await (source?.store || store).team());
       if (!current()) return;
       const today = ui.today();
       const which = target.dataset.commitments;
@@ -81,6 +92,13 @@ window.LoopsWorkspace = function (ui) {
         if (which === 'inbox')
           return received && (p.kind === 'request' || (p.kind === 'delegate' && p.state === 'Pending'));
         if (p.kind !== 'delegate') return false;
+        if (which === 'calendar')
+          return (
+            p.state !== 'Done' &&
+            p.date &&
+            p.date >= target.dataset.from &&
+            (!target.dataset.until || p.date < target.dataset.until)
+          );
         if (which === 'done') return p.state === 'Done';
         if (which === 'actions') return received && ['Accepted', 'In progress'].includes(p.state);
         if (which === 'waiting') return !received && p.state !== 'Done';
@@ -96,10 +114,11 @@ window.LoopsWorkspace = function (ui) {
         waiting: 'Delegated by you',
         done: 'Completed delegations',
         today: 'Team follow-ups',
+        calendar: 'Dated delegations',
       };
       target.innerHTML = list.length
         ? card(
-            headings[which],
+            headings[which] + (source ? ' · ' + esc(source.tenant.name) : ''),
             list
               .map((p) => {
                 const other = snapshot.members.find((m) => m.id === (p.from === snapshot.me ? p.to : p.from));
@@ -111,11 +130,13 @@ window.LoopsWorkspace = function (ui) {
                   '</small></div>'
                 );
               })
-              .join('') + inline(btn('team', 'Review on team board')),
+              .join('') + inline(review),
           )
         : '';
     } catch {
-      if (current()) target.innerHTML = hint('Team updates unavailable.') + btn('team', 'Check team board');
+      if (current())
+        target.innerHTML =
+          hint('Team updates unavailable' + (source ? ' · ' + esc(source.tenant.name) : '') + '.') + review;
     }
   }
   function teamCard() {

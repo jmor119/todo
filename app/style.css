@@ -711,7 +711,10 @@ footer {
   border-color: #747775;
   color: #1f1f1f;
   background: white;
-  font: 500 14px/20px Roboto, 'Segoe UI', sans-serif;
+  font:
+    500 14px/20px Roboto,
+    'Segoe UI',
+    sans-serif;
   gap: 12px;
 }
 .gate button.google:hover {
@@ -751,6 +754,42 @@ footer {
   background: var(--wash);
   padding: 10px 14px;
   margin-top: 14px;
+  border-radius: 10px;
+}
+.membership-list {
+  list-style: none;
+  margin: 14px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.membership-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.membership-list [aria-current] {
+  background: var(--wash);
+  border-color: var(--leaf);
+}
+.membership-list [aria-current] .badge {
+  background: var(--leaf);
+  color: white;
+}
+.overview-info {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.overview-info [role='alert'] {
+  padding: 12px;
+  margin-bottom: 10px;
+  background: #fff1df;
+  color: #743613;
   border-radius: 10px;
 }
 .organisation {

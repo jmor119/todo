@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -59,6 +60,7 @@ func newHub(project string, local bool) *connectorHub {
 }
 
 type grant struct {
+	Scope   string `json:"scope"`
 	Access  string `json:"access_token"`
 	Refresh string `json:"refresh_token"`
 	Expires int64  `json:"expires_in"`
@@ -164,6 +166,15 @@ func (s service) exchange(ctx context.Context, p adapter, form url.Values) (gran
 	}
 	return g, nil
 }
+
+// Google can return only the subset of permissions that the account holder selected.
+func googleAccess(provider string, writable bool, granted string) bool {
+	scopes := strings.Fields(granted)
+	read := map[string]string{"gmail": "gmail.metadata", "gcal": "calendar.readonly"}[provider]
+	const prefix = "https://www.googleapis.com/auth/"
+	return read != "" && slices.Contains(scopes, prefix+read) &&
+		(!writable || provider == "gcal" && slices.Contains(scopes, prefix+"calendar.events.owned"))
+}
 func (s service) subject(ctx context.Context, provider, token string) (string, error) {
 	endpoint := map[string]string{"google": "https://openidconnect.googleapis.com/v1/userinfo", "microsoft": "https://graph.microsoft.com/v1.0/me?$select=id", "jira": "https://api.atlassian.com/me", "go": goIssuer + "/oauth/userinfo"}[provider]
 	var who struct {
@@ -268,6 +279,7 @@ func (s service) connections(ctx context.Context, actor principal, r *http.Reque
 		}
 		if p.App == "google" {
 			v.Set("access_type", "offline")
+			v.Set("include_granted_scopes", "false")
 			v.Set("prompt", "consent select_account")
 		}
 		if p.App == "microsoft" {
@@ -297,6 +309,9 @@ func (s service) connections(ctx context.Context, actor principal, r *http.Reque
 		if e != nil {
 			return nil, e
 		}
+		if p.App == "google" && !googleAccess(a.Provider, a.Writable, g.Scope) {
+			return nil, missingConsent
+		}
 		sub, e := s.subject(ctx, p.App, g.Access)
 		if e != nil {
 			return nil, e
@@ -322,7 +337,9 @@ func (s service) connections(ctx context.Context, actor principal, r *http.Reque
 		if e := save(); e != nil {
 			return nil, e
 		}
-		return status(), nil
+		out := status()
+		out["linked"] = id
+		return out, nil
 	}
 	l, ok := b.Links[q.ID]
 	if !ok {

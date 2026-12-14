@@ -27,6 +27,10 @@
         throw Error(
           'Sign out and sign in again, then retry deletion within five minutes. A previous attempt may already have removed your records.',
         );
+      if (r.status === 422 && path === 'connections')
+        throw Error(
+          'Google did not grant the requested permissions. Add the account again or choose read-only calendar access.',
+        );
       if (r.status === 422)
         throw Error(
           'Configure a model under Settings first. Hosted AI also needs the server encryption key.',

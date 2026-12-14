@@ -23,6 +23,7 @@ var teamID = regexp.MustCompile("^[a-f0-9]{32}$")
 var conflict = errors.New("stale version")
 var forbidden = errors.New("not a member")
 var invalid = errors.New("invalid input")
+var missingConsent = errors.New("requested permissions were not granted")
 
 type list struct {
 	Data    json.RawMessage `json:"data"`
@@ -472,7 +473,7 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 	case overLimit:
 		w.WriteHeader(429)
-	case noModel:
+	case noModel, missingConsent:
 		w.WriteHeader(422)
 	case unavailable:
 		w.WriteHeader(502)
