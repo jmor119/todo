@@ -262,6 +262,12 @@ test('one day across Personal and three organisations, with scoped actions and p
   await button('Month').click();
   await expect(page.locator('.month-grid .is-today .diary-chip')).toHaveCount(3);
   await expect(page.locator('.modes button[aria-pressed="true"]')).toHaveCSS('white-space', 'nowrap');
+  // The controls must fill their track on small phones too.
+  const track = page.locator('.modes');
+  const endOfTrack = await track.evaluate(
+    (el) => el.getBoundingClientRect().right - el.lastElementChild.getBoundingClientRect().right,
+  );
+  expect(endOfTrack).toBeLessThan(8);
   await preview(page, 'month');
   await page.locator('.month-grid .is-today').click();
   await expect(button('Day')).toHaveAttribute('aria-pressed', 'true');

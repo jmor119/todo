@@ -991,7 +991,7 @@ header > select:hover,
   }
   .welcome .walk {
     width: 100%;
-    margin: -6% 0 -1px;
+    margin: 12px 0 -1px;
   }
   .welcome-copy {
     display: none;
@@ -1403,6 +1403,8 @@ button:disabled {
     width: 100%;
   }
   .modes button {
+    font-size: 13px;
+    flex: 1 1 0;
     padding: 8px 4px;
     min-height: 40px;
   }
@@ -1422,7 +1424,7 @@ button:disabled {
     margin-top: 3px;
   }
   .calendar-heading .primary,
-  .diary .datebar button {
+  .diary .datebar .inline button {
     flex: none;
     white-space: nowrap;
   }
@@ -1443,17 +1445,11 @@ button:disabled {
   .calendar-sources .sync-text {
     flex: 1;
   }
-  .calendar-sources .inline:only-child {
-    justify-content: start;
-  }
   .bottom button {
     font-size: 10px;
     min-height: 54px;
   }
   .diary .datebar .link {
-    font-size: 13px;
-  }
-  .modes button {
     font-size: 13px;
   }
   .content:has(.calendar-heading) {
@@ -1470,8 +1466,6 @@ button:disabled {
   }
   .calendar-sources button {
     white-space: nowrap;
-  }
-  .calendar-sources button {
     font-size: 13px;
   }
   .calendar-sources svg {
