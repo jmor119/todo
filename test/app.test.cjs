@@ -779,6 +779,59 @@ test('combined calendar sync runs on open, follows pages, keeps list ownership a
     ['Home'],
   );
 });
+test('combined calendar account picker imports only to the chosen organisation', async (t) => {
+  const a = await open(t, null, true),
+    org = '5'.repeat(32),
+    D = require('../app/domain.js');
+  a.fixture.tenants.push({ id: org, name: 'Work', role: 'owner' });
+  a.fixture.lists[org] = JSON.stringify(D.blank());
+  const calls = [];
+  a.fixture.source = (body, tenant) => {
+    calls.push([tenant, body.action]);
+    if (tenant === 'personal') return { version: 'a', links: [] };
+    if (body.action === 'collections')
+      return { version: 'b', collections: [{ id: 'main', name: 'Appointments' }] };
+    if (body.action === 'preview')
+      return {
+        version: 'b',
+        items: [
+          {
+            title: 'Special meeting',
+            key: 'c'.repeat(64),
+            remoteId: 'm',
+            etag: 'v1',
+            start: new Date().toISOString(),
+            minutes: 30,
+          },
+        ],
+      };
+    return {
+      version: 'b',
+      links: [{ id: 'a'.repeat(32), provider: 'gcal', label: 'Company', routes: {}, auto: {} }],
+    };
+  };
+  await a.login();
+  await a.click('Calendar', 'aside');
+  await a.click('Manage accounts');
+  a.has('No accounts connected in this list.');
+  a.set('sourceList', org);
+  await tick();
+  a.has('Company');
+  await a.click('Choose source');
+  await a.click('Preview items');
+  a.field('selected').click();
+  await a.click('Import selected');
+  assert.equal(a.field('tenant').value, 'all');
+  assert.equal(JSON.parse(a.fixture.lists[org]).items[0].title, 'Special meeting');
+  assert(!a.fixture.lists.personal);
+  assert.deepEqual(
+    calls.filter(([, action]) => action),
+    [
+      [org, 'collections'],
+      [org, 'preview'],
+    ],
+  );
+});
 test('calendar mapping starts private sync immediately only on request', async (t) => {
   const a = await open(t);
   const link = { id: 'a'.repeat(32), provider: 'gcal', label: 'Diary', routes: {}, auto: {} };

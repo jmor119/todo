@@ -382,11 +382,9 @@ h2 + p,
 .feature .walk {
   position: relative;
   z-index: -1;
-  margin-top: -5%;
+  margin-top: -7%;
   margin-bottom: -1px;
   width: 100%;
-  max-height: 172px;
-  object-fit: cover;
 }
 .dashboard .stack {
   align-content: start;
@@ -746,7 +744,7 @@ footer {
 }
 .welcome-copy {
   padding: 12px clamp(22px, 4vw, 46px) 56px;
-  font-size: clamp(30px, 3.6vw, 43px);
+  font-size: clamp(29px, 3vw, 36px);
   line-height: 1.14;
   letter-spacing: -1.7px;
   font-weight: 670;
@@ -828,6 +826,10 @@ footer {
   justify-content: center;
   gap: 0 16px;
   margin: 14px 0 20px;
+}
+.gate small:last-child {
+  padding-top: 8px;
+  border: 0;
 }
 .gate small {
   border-top: 1px solid var(--line);
@@ -965,23 +967,31 @@ header > select:hover,
     display: none;
   }
   .organisation select {
-    max-width: 52%;
+    max-width: 66%;
+  }
+  .organisation button:last-child {
+    display: none;
+  }
+  .organisation button[data-id='settings'] {
+    margin-left: auto;
   }
   .rail-end {
     margin-top: 15px;
   }
   .gate .welcome {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0;
+    display: block;
+    position: relative;
   }
   .gate .welcome .brand {
-    padding: 18px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 14px 20px;
+    font-size: 23px;
   }
   .welcome .walk {
-    width: 45%;
-    margin: 0;
+    width: 100%;
+    margin: -6% 0 -1px;
   }
   .welcome-copy {
     display: none;
@@ -1119,6 +1129,9 @@ button:disabled {
 }
 
 /* Calendar. The same date selector controls all four views. */
+.compact-label {
+  display: none;
+}
 .calendar-sources,
 .diary .datebar,
 .jump-date,
@@ -1190,7 +1203,8 @@ button:disabled {
   border-radius: 11px;
 }
 .modes button {
-  flex: 1;
+  white-space: nowrap;
+  flex: 1 0 auto;
   padding: 6px 15px;
   min-height: 34px;
   border: 0;
@@ -1202,7 +1216,7 @@ button:disabled {
   color: var(--ink);
   background: #fff9;
 }
-.modes [aria-pressed='true'] {
+.modes button[aria-pressed='true'] {
   color: white;
   background: var(--leaf);
   box-shadow: 0 1px 4px #1f393022;
@@ -1392,8 +1406,70 @@ button:disabled {
     padding: 8px 4px;
     min-height: 40px;
   }
+  .wide-label {
+    display: none;
+  }
+  .compact-label {
+    display: inline;
+  }
+  .calendar-heading .heading {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+  .calendar-heading p {
+    font-size: 13px;
+    margin-top: 3px;
+  }
+  .calendar-heading .primary,
+  .diary .datebar button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .calendar-sources {
+    margin: 0 0 6px;
+  }
   .calendar-sources .inline {
-    gap: 0 12px;
+    width: 100%;
+    justify-content: space-between;
+    gap: 0 6px;
+  }
+  .calendar-sources .inline:first-child button {
+    gap: 4px;
+  }
+  .calendar-sources .inline:first-child button.soft {
+    padding: 5px 7px;
+  }
+  .calendar-sources .sync-text {
+    flex: 1;
+  }
+  .calendar-sources .inline:only-child {
+    justify-content: start;
+  }
+  .bottom button {
+    font-size: 10px;
+    min-height: 54px;
+  }
+  .diary .datebar .link {
+    font-size: 13px;
+  }
+  .modes button {
+    font-size: 13px;
+  }
+  .content:has(.calendar-heading) {
+    padding-top: 12px;
+  }
+  .content:has(.dashboard .feature) .heading p {
+    display: none;
+  }
+  .content:has(.dashboard .feature) .heading {
+    margin-bottom: 14px;
+  }
+  .feature .walk {
+    margin-top: -5%;
+  }
+  .calendar-sources button {
+    white-space: nowrap;
   }
   .calendar-sources button {
     font-size: 13px;
@@ -1403,7 +1479,7 @@ button:disabled {
   }
   .month-grid button {
     align-items: center;
-    min-height: 67px;
+    min-height: 53px;
     padding: 5px 0;
   }
   .day-items {

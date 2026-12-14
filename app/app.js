@@ -186,6 +186,12 @@
     returnList = 'personal';
   // A projected row carries its source only in memory. Never pass a merged list to a store.
   const origin = Symbol('source list');
+  const shortName = (t) =>
+    t.id === 'personal'
+      ? 'Personal'
+      : tenants.some((x) => x.id !== t.id && x.name === t.name)
+        ? tenantName(t)
+        : t.name;
   const tenantName = (t) => (t.id === 'personal' ? 'Personal' : t.name + ' · ' + t.id.slice(0, 6));
   const selection = () => (otherLists ? 'all' : store.tenant);
   const tenantOptions = () =>
@@ -208,7 +214,7 @@
   }
   const sourceKey = (i) => i[origin].tenant.id + ':' + i.id;
   const sourceLabel = (i) =>
-    otherLists ? esc(i[origin] ? tenantName(i[origin].tenant) : 'Personal') + ' · ' : '';
+    otherLists ? esc(i[origin] ? shortName(i[origin].tenant) : 'Personal') + ' · ' : '';
   const itemSpace = (i) => (i[origin]?.data || data).spaces.find((s) => s.id === i.space);
   const filing = (i) => sourceLabel(i) + dot(itemSpace(i)) + esc(itemSpace(i)?.name || 'Unfiled');
   const titleButton = (i) =>
@@ -550,7 +556,7 @@
             : 'Across all your spaces',
         act('context', gap + ' min available', 'waiting', 'pill'),
       ) +
-      `<div class="dashboard"><div class="stack"><section class="feature"><div class="focus-copy">${feature}</div>${walk.replace('viewBox=', 'preserveAspectRatio="xMidYMax slice" viewBox=')}</section>
+      `<div class="dashboard"><div class="stack"><section class="feature"><div class="focus-copy">${feature}</div>${walk}</section>
  ${matches.length > 1 ? '<section class="card"><details><summary>Other actions that fit</summary>' + rows(matches.slice(1, 6)) + '</details></section>' : ''}
  ${active.length ? card('In progress', rows(active)) : ''}
  ${workspace.teamCard()}
@@ -645,10 +651,12 @@
     const dayName = (d) => (d === current ? 'Today · ' + dateLabel(d) : dateLabel(d));
     const month = calendarView === 'month',
       week = calendarView === 'week';
+    const shortDate = (d) =>
+      new Date(d + 'T12:00').toLocaleDateString('en-NZ', { month: 'short', day: 'numeric' });
     const label = month
       ? new Date(from + 'T12:00').toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' })
       : week
-        ? dateLabel(from) + ' – ' + dateLabel(D.shift(from, 6))
+        ? shortDate(from) + ' – ' + shortDate(D.shift(from, 6))
         : dateLabel(from);
     const dayButton = (d, content, cls) =>
       act(
@@ -753,21 +761,52 @@
     const scopeText = otherLists
       ? 'Combined calendar · ' + (loadedLists().length + 1) + ' lists'
       : tenantName(tenants.find((t) => t.id === store.tenant));
+    const compact = (full, brief) =>
+      '<span class="wide-label">' + full + '</span><span class="compact-label">' + brief + '</span>';
     return (
-      title('Calendar', scopeText + ' · Local time', act('event', 'Add appointment', 'plus', 'primary')) +
+      '<div class="calendar-heading">' +
+      title(
+        'Calendar',
+        scopeText,
+        act('event', compact('Add appointment', 'Add'), 'plus', 'primary', '', 'Add appointment'),
+      ) +
+      '</div>' +
       '<div class="calendar-sources"><div class="inline">' +
       (tenants.length > 1
-        ? act('combine', otherLists ? 'Current list only' : 'Combine my calendars', 'teams', 'soft')
+        ? act(
+            'combine',
+            otherLists
+              ? compact('Current list only', 'One list')
+              : compact('Combine my calendars', 'Combine'),
+            'teams',
+            'soft',
+            '',
+            otherLists ? 'Current list only' : 'Combine my calendars',
+          )
         : '') +
-      act('source-addCalendar', 'Connect calendar', 'plus', 'link') +
-      act('source-manage', 'Manage accounts', 'connections', 'link') +
+      act(
+        'source-addCalendar',
+        compact('Connect calendar', 'Connect'),
+        'plus',
+        'link',
+        '',
+        'Connect calendar',
+      ) +
+      act(
+        'source-manage',
+        compact('Manage accounts', 'Accounts'),
+        'connections',
+        'link',
+        '',
+        'Manage accounts',
+      ) +
       '</div><div class="inline">' +
       sources.syncState() +
       act('source-syncCalendars', 'Sync now', 'review', 'link') +
       '</div></div>' +
       '<section class="diary"><div class="datebar"><div class="inline">' +
       act('prevDay', '', 'back', 'icon', '', 'Previous') +
-      '<label class="jump-date control">' +
+      '<label class="jump-date">' +
       esc(label) +
       icon('down') +
       '<input type="date" name="calendarDate" aria-label="Jump to date" value="' +

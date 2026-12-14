@@ -22,8 +22,8 @@ window.LoopsWorkspace = function (ui) {
     claude: 'Claude',
     grok: 'Grok',
     gemini: 'Google Gemini',
-    llama: 'llama.cpp · this computer',
-    local: 'Ollama · this computer',
+    llama: 'llama.cpp',
+    local: 'Ollama',
   };
   const hints = {
     openai: 'gpt-5-mini',

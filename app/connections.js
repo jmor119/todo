@@ -17,6 +17,44 @@ window.LoopsSources = function (ui) {
   const btn = (action, label, id = '', style = '') => act('source-' + action, label, '', style, id);
   const inline = (body) => '<div class="inline bottom-action">' + body + '</div>';
   const hint = (text) => '<p class="hint">' + text + '</p>';
+  let accountList = null;
+  const accountData = () => accountList?.data || ui.current.data;
+  function listPicker(label) {
+    const lists = ui.current.lists;
+    if (lists.length === 1) return hint('Private to you in ' + esc(lists[0].tenant.name || 'Personal') + '.');
+    return pick(
+      label,
+      'sourceList',
+      lists.map(({ tenant: t }) => [
+        t.id,
+        t.id === 'personal' ? 'Personal' : t.name + ' · ' + t.id.slice(0, 6),
+      ]),
+      accountList?.tenant.id || ui.current.store.tenant,
+    );
+  }
+  function watchList(panel) {
+    const select = document.querySelector('#sheet [name=sourceList]');
+    if (!select) return;
+    select.addEventListener('change', () => {
+      const chosen = ui.current.lists.find((p) => p.tenant.id === select.value);
+      if (!chosen || busy) {
+        select.value = accountList?.tenant.id || ui.current.store.tenant;
+        return;
+      }
+      const preferred = document.querySelector('#sheet [name=provider]')?.value;
+      // Remove the previous list's form before requesting a different account book.
+      clear();
+      accountList = chosen.store === ui.current.store ? null : chosen;
+      modal('source-panel', 'My accounts', hint('Opening ' + esc(chosen.tenant.name) + '…'), '');
+      run(async (store, ok) => {
+        const res = await store.connections();
+        if (!ok()) return;
+        book = res;
+        if (panel === 'manage') manage(book);
+        else add(preferred);
+      });
+    });
+  }
   let book,
     link,
     page,
@@ -26,6 +64,7 @@ window.LoopsSources = function (ui) {
     epoch = 0;
   function clear() {
     epoch++;
+    accountList = null;
     busy = false;
     channel?.close();
     clearTimeout(timeout);
@@ -57,7 +96,7 @@ window.LoopsSources = function (ui) {
       origin = ui.current.store;
     const ok = () => start === epoch && origin === ui.current.store;
     try {
-      await job(origin, ok);
+      await job(accountList?.store || origin, ok);
     } catch (e) {
       if (ok()) ui.error(e);
     } finally {
@@ -75,7 +114,9 @@ window.LoopsSources = function (ui) {
           esc(names[a.provider]) +
           ' · ' +
           Object.keys(a.routes).length +
-          ' saved mappings</small>' +
+          ' saved · ' +
+          Object.values(a.auto || {}).filter(Boolean).length +
+          ' syncing</small>' +
           inline(
             btn('read', 'Choose source', a.id, 'primary') + btn('remove', 'Disconnect', a.id, 'link danger'),
           ) +
@@ -85,18 +126,13 @@ window.LoopsSources = function (ui) {
     modal(
       'source-panel',
       'My accounts',
-      hint(
-        'Managing ' +
-          esc(ui.current.lists[0].tenant.name || 'Personal') +
-          '. Switch lists above to manage other accounts.',
-      ) +
+      listPicker('Manage in') +
         (rows || hint('No accounts connected in this list.')) +
         inline(btn('add', 'Add account')) +
-        hint(
-          'Use Choose source to refresh a private preview. Only selected records are imported. Disconnecting leaves saved tasks intact.',
-        ),
+        hint('Choose a source to preview items or turn on sync. Disconnecting leaves saved tasks intact.'),
       '',
     );
+    watchList('manage');
   }
   function add(preferred) {
     const enabled = Object.keys(names).filter((p) => book.available[p]);
@@ -125,7 +161,7 @@ window.LoopsSources = function (ui) {
     modal(
       'source-begin',
       'Add account',
-      hint('Private to you in ' + esc(ui.current.lists[0].tenant.name || 'Personal') + '.') +
+      listPicker('Connect to my private list in') +
         pick(
           'Service',
           'provider',
@@ -140,6 +176,7 @@ window.LoopsSources = function (ui) {
           : ''),
       'Next',
     );
+    watchList('add');
     const provider = document.querySelector('#sheet [name=provider]');
     const writable = document.querySelector('#sheet [name=writable]');
     const help = {
@@ -233,8 +270,8 @@ window.LoopsSources = function (ui) {
         '',
       );
     const choices = page.collections.map((c) => [c.id, c.name]);
-    const spaces = ui.current.data.spaces
-      .map(
+    const spaces = accountData()
+      .spaces.map(
         (s) =>
           '<label class="check"><input type="checkbox" name="routes" value="' +
           esc(s.id) +
@@ -300,7 +337,7 @@ window.LoopsSources = function (ui) {
       page = { ...result, spaces, collection };
       const rows = page.items
         .map((i, n) => {
-          const already = D.feedMatch(ui.current.data, i, link, collection);
+          const already = D.feedMatch(accountData(), i, link, collection);
           return (
             '<label class="check" data-preview><input type="checkbox" name="selected" value="' +
             n +
@@ -404,7 +441,7 @@ window.LoopsSources = function (ui) {
     if (action === 'import') {
       const choices = new FormData(f).getAll('selected').map((n) => page.items[Number(n)]);
       if (!choices.length) throw Error('Select at least one item.');
-      const existing = choices.filter((i) => D.feedMatch(ui.current.data, i, link, page.collection));
+      const existing = choices.filter((i) => D.feedMatch(accountData(), i, link, page.collection));
       if (
         existing.length &&
         !confirm(
@@ -412,9 +449,14 @@ window.LoopsSources = function (ui) {
         )
       )
         return;
-      return commit((d) => {
-        D.syncRows(d, link, page.collection, page.spaces, choices, true);
-      }, 'Private import saved. No external changes made.');
+      return commit(
+        (d) => {
+          D.syncRows(d, link, page.collection, page.spaces, choices, true);
+        },
+        'Private import saved. No external changes made.',
+        null,
+        accountList,
+      );
     }
   }
   // Track only this signed-in view. A list switch, sign-out or an open editor invalidates a pending save.
@@ -566,7 +608,7 @@ window.LoopsSources = function (ui) {
         : calendars
           ? calendars + ' calendar' + (calendars === 1 ? '' : 's') + ' synced at ' + time
           : linked
-            ? 'Choose a calendar and turn on sync.'
+            ? 'Open Manage accounts to turn on sync.'
             : 'No calendars connected.';
       status(
         message +

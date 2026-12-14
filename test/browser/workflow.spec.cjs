@@ -261,6 +261,7 @@ test('one day across Personal and three organisations, with scoped actions and p
   await preview(page, 'week');
   await button('Month').click();
   await expect(page.locator('.month-grid .is-today .diary-chip')).toHaveCount(3);
+  await expect(page.locator('.modes button[aria-pressed="true"]')).toHaveCSS('white-space', 'nowrap');
   await preview(page, 'month');
   await page.locator('.month-grid .is-today').click();
   await expect(button('Day')).toHaveAttribute('aria-pressed', 'true');
