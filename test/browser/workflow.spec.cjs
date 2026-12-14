@@ -293,6 +293,113 @@ test('one day across Personal and three organisations, with scoped actions and p
   await expect(page.getByRole('checkbox', { name: /calendars I own/ })).not.toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 });
+test('review a working day, calendar and capture on one account with several lists', async ({ page }) => {
+  const D = require('../../app/domain.js');
+  const tenants = ['Personal', 'North Studio', 'Family', 'Orchard'].map((name, i) => ({
+    name,
+    id: i ? String(i).repeat(32) : 'personal',
+    role: i ? 'owner' : 'private',
+  }));
+  const lists = new Map();
+  const date = '2026-12-14';
+  const schedule = [
+    [
+      [0, '17:00', 'Walk Takkie along the river'],
+      [2, '08:30', 'Dentist appointment'],
+    ],
+    [
+      [0, '09:30', 'Design review with Ana'],
+      [1, '11:00', 'Sprint planning'],
+      [3, '13:00', 'Studio walkthrough'],
+      [4, '09:00', 'Roadmap review'],
+    ],
+    [
+      [0, '15:30', 'Pick up the kids'],
+      [2, '15:30', 'Music lesson'],
+      [5, '10:00', 'Saturday market'],
+    ],
+    [
+      [0, '11:00', 'Product launch planning'],
+      [1, '15:30', 'Call with Sam'],
+      [4, '13:00', 'Weekly team check-in'],
+    ],
+  ];
+  for (const [i, t] of tenants.entries()) {
+    const d = D.blank();
+    const space = D.space(
+      d,
+      ['Home', 'Design', 'School', 'Operations'][i],
+      ['#427469', '#7362af', '#bf652a', '#297aaa'][i],
+    );
+    const add = (title, values) => D.decide(d, D.capture(d, title, space).id, { title, space, ...values });
+    for (const [n, time, title] of schedule[i])
+      add(title, { list: 'event', date: D.shift(date, n), time, minutes: i === 1 ? 45 : 30 });
+    add(
+      [
+        'Book a bike service',
+        'Send Ana the revised floor plan',
+        'Confirm the school trip',
+        'Review supplier estimates',
+      ][i],
+      { list: 'ready', minutes: [10, 15, 2, 25][i], priority: i === 1 ? 3 : 2 },
+    );
+    D.capture(
+      d,
+      [
+        'List the repairs for the deck',
+        'New photos for the spring catalogue',
+        'Weekend picnic ideas',
+        'Follow up with the printer',
+      ][i],
+      space,
+    );
+    lists.set(t.id, d);
+  }
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request(),
+      p = new URL(req.url()).pathname;
+    if (req.headers().authorization !== 'Bearer fake-session') return route.fallback();
+    if (p.endsWith('/tenants')) return route.fulfill({ json: { tenants, email: 'test@example.test' } });
+    const id = req.headers()['x-loops-tenant'];
+    if (!lists.has(id)) return route.fulfill({ status: 403 });
+    if (p.endsWith('/list')) return route.fulfill({ json: { version: 'v1', data: lists.get(id) } });
+    if (p.endsWith('/team')) return route.fulfill({ json: { me: 'self', members: [], items: [] } });
+    if (p.endsWith('/connections'))
+      return route.fulfill({
+        json: {
+          links: [],
+          available: { gmail: true, gcal: true },
+          callback: 'http://127.0.0.1:4173/return.html',
+          version: 'a',
+        },
+      });
+    return route.fallback();
+  });
+  const button = (name) => page.getByRole('button', { name, exact: true }).first();
+  const snap = async (name) => {
+    await preview(page, 'day-' + name);
+  };
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.locator('.slot .task-title')).toHaveCount(4);
+  await snap('focus');
+  await button('Capture').click();
+  await snap('capture');
+  await button('Close').click();
+  await button('Calendar').click();
+  await button('Week').click();
+  await snap('week');
+  await button('Month').click();
+  await snap('month');
+  await button('Agenda').click();
+  await snap('agenda');
+  await button('Next Actions').click();
+  await snap('tasks');
+  await page.locator('header [data-id=settings]').first().click();
+  await snap('settings');
+  await button('Connections').click();
+  await snap('accounts');
+});
 test('public pages work without a session and return to the signed-out gate', async ({ page }) => {
   for (const path of ['about', 'terms', 'privacy', 'delete-account']) {
     await page.goto('/' + path + '.html');
