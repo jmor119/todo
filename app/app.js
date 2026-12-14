@@ -5,6 +5,7 @@
       'M9 3l1-2h4l1 2 2 1 2-.5 2 3.5-1.5 2v2l2 1-1 4-2.5.2-1.5 1.6.2 2.3L13 22l-1.5-2h-2L8 21l-3-2 1-2.5L4.5 15 2 14.5V10l2.5-.5L6 7.5 5 5l3-2zM15 11.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
     teams:
       'M15 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m2 3a4 4 0 0 1 4 4v2',
+    spark: 'M9 3L11 10L18 12L11 14L9 21L7 14L1 12L7 10Z M19 2v6M16 5h6',
     back: 'M15 5l-7 7 7 7',
     forward: 'M9 5l7 7-7 7',
     sharing: 'M5 11V7a7 7 0 0 1 14 0v4M3 11h18v10H3zM12 15v2',
@@ -198,7 +199,7 @@
     opts(
       [
         ...(tenants.length > 1 ? [['all', 'All organisations']] : []),
-        ...tenants.map((t) => [t.id, tenantName(t)]),
+        ...tenants.map((t) => [t.id, shortName(t)]),
       ],
       selection(),
     );
@@ -310,8 +311,11 @@
     else {
       if (i.date) fields.push((i.list === 'waiting' ? 'Check ' : '') + dateLabel(i.date) + ' ' + esc(i.time));
       if (['waiting', 'agenda'].includes(i.list)) fields.push(esc(i.who));
-      if (['ready', 'active', 'paused'].includes(i.list))
-        fields.push(esc(i.context), i.minutes + ' min', esc(i.energy) + ' energy');
+      if (['ready', 'active', 'paused'].includes(i.list)) {
+        fields.push('<span class="duration">' + i.minutes + '&nbsp;min</span>');
+        if (i.context !== 'Anywhere') fields.push(esc(i.context));
+        if (i.energy !== 'Medium') fields.push(esc(i.energy) + ' energy');
+      }
       if (i.list === 'event') fields.push(i.minutes + ' min');
     }
     return fields.join(' · ');
@@ -325,13 +329,61 @@
   const onCalendar = (i) =>
     i.date && ['ready', 'active', 'paused', 'event', 'waiting', 'agenda', 'tickler'].includes(i.list);
   const byTime = (a, b) => (a.date + a.time).localeCompare(b.date + b.time);
+  function timeRange(i) {
+    if (!i.time) return '<span class="all-day">All day</span>';
+    const start = new Date(i.date + 'T' + i.time);
+    const end = new Date(+start + i.minutes * 60000);
+    const timed = ['event', 'ready', 'active', 'paused'].includes(i.list);
+    return (
+      '<time datetime="' +
+      esc(i.date + 'T' + i.time) +
+      '">' +
+      esc(i.time) +
+      '</time>' +
+      (timed
+        ? '<span class="ends"><span class="visually-hidden"> to </span>' +
+          end.toTimeString().slice(0, 5) +
+          (D.day(end) !== i.date ? ' +1' : '') +
+          '</span>'
+        : '')
+    );
+  }
   function agenda(items) {
+    const now = Date.now();
+    let next = false;
     return (
       items
-        .map(
-          (i) =>
-            `<div class="slot"><time>${i.time || 'Day'}</time><span class="stripe" style="background:${itemSpace(i)?.color || '#87a79e'}"></span><div class="grow">${titleButton(i)}<small>${filing(i)} · ${stateNames[i.list]}${i.time ? ' · ' + i.minutes + ' min' : ''}</small></div></div>`,
-        )
+        .map((i) => {
+          const start = i.time ? +new Date(i.date + 'T' + i.time) : 0;
+          const appointment = ['event', 'ready', 'active', 'paused'].includes(i.list);
+          const finish = start + i.minutes * 60000;
+          const inProgress = appointment && start && start <= now && now < finish;
+          const upcoming = appointment && start > now && i.date === today() && !next;
+          if (upcoming) next = true;
+          const marker = inProgress ? 'Now' : upcoming ? 'Up next' : '';
+          const space = itemSpace(i);
+          const location = [
+            otherLists ? esc(i[origin] ? shortName(i[origin].tenant) : 'Personal') : '',
+            space ? esc(space.name) : '',
+            i.list !== 'event' ? stateNames[i.list] : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          return (
+            '<div class="slot' +
+            (marker ? ' marked' : '') +
+            '"><div class="when">' +
+            timeRange(i) +
+            '</div><span class="stripe" style="background:' +
+            (space?.color || '#87a79e') +
+            '"></span><div class="grow">' +
+            titleButton(i) +
+            '<small>' +
+            (marker ? '<strong>' + marker + '</strong>' + (location ? ' · ' : '') : '') +
+            location +
+            '</small></div></div>'
+          );
+        })
         .join('') || empty('No fixed commitments.', 'calendar')
     );
   }
@@ -538,26 +590,23 @@
     const lastReview = data.review.finished.at(-1);
     const needsReview = lastReview ? D.shift(lastReview, 7) <= today() : data.items.length >= 5;
     const feature = next
-      ? `<div class="eyebrow">Suggested next action</div><h2>${esc(next.title)}</h2><p>${meta(next)}</p>
- <details><summary>Why this action?</summary>Your context allows this action. It takes ${next.minutes} of ${gap} available minutes and fits your energy. Priority breaks ties before duration.</details>
+      ? `<div class="eyebrow">Next action</div><h2>${esc(next.title)}</h2><p>${meta(next)}</p>
+ <details><summary>Why this action?</summary>${next.minutes} minutes fits the ${gap} minutes available. This matches your context and energy. Priority breaks ties, then shorter tasks come first.</details>
  <div class="controls">${controls(next)}${otherLists ? '' : act('ws-rank', 'Ask AI', '', 'link')}</div>`
       : `<div class="eyebrow">${isNew ? 'Welcome to Takkie' : 'Next action'}</div>
- <h2>${isNew ? 'What’s on your mind?' : inbox.length ? 'Make one decision.' : 'No ready action fits right now.'}</h2>
- <p>${isNew ? 'Start with a single thought. Decide what to do with it when you’re ready.' : inbox.length ? 'Choose the next step for your first unprocessed note.' : 'Check your context, review your projects or capture something new.'}</p>
+ <h2>${isNew ? 'What’s on your mind?' : inbox.length ? 'Clarify your next note' : 'No ready action fits right now.'}</h2>
+ <p>${isNew ? 'Start with a single thought. Decide what to do with it when you’re ready.' : inbox.length ? 'Decide what to do with “' + esc(inbox[0].title) + '”.' : 'Check your context, review your projects or capture something new.'}</p>
  <div class="controls">${inbox.length ? act(inbox[0][origin] ? 'otherItem' : 'edit', 'Clarify next', 'arrow', 'primary', inbox[0][origin] ? 'edit:' + sourceKey(inbox[0]) : inbox[0].id) : act('capture', isNew ? 'Capture a thought' : 'Quick capture', 'plus', 'primary')}</div>`;
     return (
-      `<div class="eyebrow">${esc(now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>` +
+      '<div class="today-heading">' +
       title(
         data.settings.name ? 'Hello, ' + data.settings.name : 'Today',
-        otherLists
-          ? 'All organisations · Private to you'
-          : scope
-            ? space(scope).name
-            : 'Across all your spaces',
+        now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' }),
         act('context', gap + ' min available', 'waiting', 'pill'),
       ) +
+      '</div>' +
       `<div class="dashboard"><div class="stack"><section class="feature"><div class="focus-copy">${feature}</div>${walk}</section>
- ${matches.length > 1 ? '<section class="card"><details><summary>Other actions that fit</summary>' + rows(matches.slice(1, 6)) + '</details></section>' : ''}
+ ${matches.length > 1 ? '<section class="card alternatives"><details><summary>Other actions that fit <span class="count">' + Math.min(matches.length - 1, 5) + '</span></summary>' + rows(matches.slice(1, 6)) + '</details></section>' : ''}
  ${active.length ? card('In progress', rows(active)) : ''}
  ${workspace.teamCard()}
  ${!otherLists && data.sweep !== 4 ? card('Gather loose ends', '<small>' + (data.sweep || 0) + ' / 4 passes · Capture first, organise later.</small>' + act('sweep', data.sweep ? 'Resume sweep' : 'Start guided sweep', 'inbox', 'link bottom-action')) : ''}
@@ -604,7 +653,7 @@
   function overviewNotice() {
     if (!otherLists) return '';
     const missing = otherLists.filter((p) => !p.data);
-    const localPage = ['settings', 'connections', 'review', 'spaces'].includes(page);
+    const localPage = ['review', 'spaces'].includes(page);
     if (!missing.length && !localPage) return '';
     return (
       '<div class="overview-info">' +
@@ -641,9 +690,11 @@
   }
   function calendar() {
     const { from, until } = calendarBounds();
+    const first = calendarView === 'month' ? monday(from) : from;
+    const last = calendarView === 'month' ? D.shift(monday(D.shift(until, -1)), 7) : until;
     const grouped = new Map([[from, []]]);
     for (const i of scoped().filter(onCalendar).sort(byTime)) {
-      if (i.date < from || (until && i.date >= until)) continue;
+      if (i.date < first || (last && i.date >= last)) continue;
       if (!grouped.has(i.date)) grouped.set(i.date, []);
       grouped.get(i.date).push(i);
     }
@@ -669,10 +720,8 @@
       );
     let body;
     if (month) {
-      const start = monday(from);
-      const last = D.shift(monday(D.shift(until, -1)), 7);
       const cells = [];
-      for (let d = start; d < last; d = D.shift(d, 1)) {
+      for (let d = first; d < last; d = D.shift(d, 1)) {
         const items = grouped.get(d) || [];
         const names = items
           .slice(0, 3)
@@ -704,38 +753,63 @@
         cells.join('') +
         '</div>';
     } else if (week) {
+      // Align matching hours without reserving a full day of empty rows. Group
+      // simultaneous starts so the later item can never cover another button.
+      const hour = (i) => (i.time ? i.time.slice(0, 2) : '');
+      const hours = [...new Set([...grouped.values()].flat().map(hour))].sort();
+      const columns = Array.from({ length: 7 }, (_, n) => {
+        const date = D.shift(from, n),
+          items = grouped.get(date) || [];
+        const head = dayButton(
+          date,
+          dateLabel(date).slice(0, 3) + ' <span class="day-number">' + Number(date.slice(-2)) + '</span>',
+          'week-day',
+        );
+        const cells = hours
+          .map((h) => {
+            const matches = items.filter((i) => hour(i) === h);
+            return (
+              '<div class="hour-cell">' +
+              matches
+                .map((i) => {
+                  const space = itemSpace(i);
+                  const source = otherLists
+                    ? esc(i[origin] ? shortName(i[origin].tenant) : 'Personal')
+                    : esc(space?.name || '');
+                  return (
+                    '<div class="slot" style="--space:' +
+                    (space?.color || '#33826b') +
+                    '"><div class="range">' +
+                    timeRange(i) +
+                    '</div>' +
+                    titleButton(i) +
+                    (source ? '<small>' + source + '</small>' : '') +
+                    '</div>'
+                  );
+                })
+                .join('') +
+              '</div>'
+            );
+          })
+          .join('');
+        return (
+          '<section>' +
+          head +
+          cells +
+          (!items.length ? '<span class="open-day">No entries</span>' : '') +
+          '</section>'
+        );
+      }).join('');
+      const times =
+        '<div class="hours" aria-hidden="true"><span></span>' +
+        hours.map((h) => '<span>' + (h ? h + ':00' : 'All day') + '</span>').join('') +
+        '</div>';
       body =
-        '<div class="week-grid">' +
-        Array.from({ length: 7 }, (_, n) => {
-          const d = D.shift(from, n);
-          const entries = (grouped.get(d) || [])
-            .map(
-              (i) =>
-                '<div class="slot" style="--space:' +
-                (itemSpace(i)?.color || '#77ab98') +
-                '"><time>' +
-                (i.time || 'All day') +
-                '</time>' +
-                titleButton(i) +
-                '<small>' +
-                filing(i) +
-                '</small></div>',
-            )
-            .join('');
-          return (
-            '<section>' +
-            dayButton(
-              d,
-              dateLabel(d).split(',')[0].slice(0, 3) +
-                ' <span class="day-number">' +
-                Number(d.slice(-2)) +
-                '</span>',
-              'week-day',
-            ) +
-            (entries || '<span class="open-day">Free</span>') +
-            '</section>'
-          );
-        }).join('') +
+        '<div class="week-grid" style="--hours:' +
+        Math.max(1, hours.length) +
+        '">' +
+        times +
+        columns +
         '</div>';
     } else {
       body =
@@ -760,7 +834,10 @@
       .join('');
     const scopeText = otherLists
       ? 'Combined calendar · ' + (loadedLists().length + 1) + ' lists'
-      : tenantName(tenants.find((t) => t.id === store.tenant));
+      : shortName(tenants.find((t) => t.id === store.tenant)) + (scope ? ' · ' + space(scope).name : '');
+    const single = otherLists
+      ? shortName(tenants.find((t) => t.id === returnList) || tenants.find((t) => t.id === 'personal'))
+      : '';
     const compact = (full, brief) =>
       '<span class="wide-label">' + full + '</span><span class="compact-label">' + brief + '</span>';
     return (
@@ -776,7 +853,7 @@
         ? act(
             'combine',
             otherLists
-              ? compact('Current list only', 'One list')
+              ? compact(esc(single) + ' only', 'One list')
               : compact('Combine my calendars', 'Combine'),
             'teams',
             'soft',
@@ -1016,22 +1093,29 @@
     );
   }
   function settings() {
+    const list = shortName(tenants.find((t) => t.id === store.tenant));
+    const shortcut = (name, action, desc, glyph) => {
+      const button =
+        action === 'ws-ai' || action === 'context'
+          ? act(action, esc(name), glyph, 'pref-action')
+          : nav(action, esc(name), 'pref-action');
+      return (
+        '<div class="pref-row">' + button + '<small>' + esc(desc) + '</small>' + icon('forward') + '</div>'
+      );
+    };
     return (
       title('Settings', store.label) +
-      '<div class="dashboard"><div class="stack">' +
+      '<div class="dashboard preferences"><div class="stack">' +
       card(
-        'Personal preferences',
-        `<p>Adjust your name, time, context, energy and calendar buffer.</p><div class="inline bottom-action">${act('context', 'Edit preferences', 'settings')}${nav('spaces')}${nav('connections')}</div>`,
-      ) +
-      card(
-        'AI assistance',
-        '<p>Choose a provider and model for this list. You can preview each suggestion request.</p><div class="bottom-action">' +
-          act('ws-ai', 'AI settings', 'settings', 'soft') +
-          '</div>',
+        'My settings',
+        shortcut('Edit preferences', 'context', 'Name, time, energy and reminders', 'settings') +
+          shortcut('AI settings', 'ws-ai', 'Providers and models for ' + list, 'spark') +
+          shortcut('Connections', 'connections', 'Email, calendars, Jira and Go', 'connections') +
+          shortcut('Spaces', 'spaces', 'Categories and sharing for ' + list, 'spaces'),
       ) +
       card(
         'Account',
-        '<p>Your email is verified. Sign out before leaving this device.</p><div class="inline bottom-action">' +
+        '<div class="inline bottom-action">' +
           accountButton(true) +
           (LoopsAuth.local ? '' : act('deleteAccount', 'Delete account', '', 'danger link')) +
           '</div>',
@@ -1063,7 +1147,9 @@
     return (
       title(
         'Connections',
-        'Private connections for ' + tenantName(tenants.find((t) => t.id === store.tenant)),
+        otherLists
+          ? 'Choose a private list when connecting an account.'
+          : 'Private to you in ' + shortName(tenants.find((t) => t.id === store.tenant)),
       ) +
       sources.overview() +
       '<div class="dashboard">' +
@@ -1138,18 +1224,34 @@
     return writableLists().flatMap((part) =>
       part.data.spaces.map((s) => [
         otherLists ? part.tenant.id + ':' + s.id : s.id,
-        (otherLists ? tenantName(part.tenant) + ' · ' : '') + s.name,
+        (otherLists ? shortName(part.tenant) + ' · ' : '') + s.name,
         s,
       ]),
     );
   }
   function chooseSpace(key) {
+    const where = [
+      'today',
+      'calendar',
+      'inbox',
+      'actions',
+      'done',
+      'waiting',
+      'projects',
+      'agenda',
+      'tickler',
+      'someday',
+      'reference',
+      'trash',
+    ].includes(page)
+      ? page
+      : 'today';
     if (otherLists && key) {
       const [id, spaceID] = key.split(':');
-      return openTenant(id, 'today', { spaceID });
+      return openTenant(id, where, { spaceID, calendarDay, calendarView });
     }
     scope = key;
-    go('today');
+    go(where, calendarDay);
   }
   function refreshBoards() {
     const targets = [...main.querySelectorAll('[data-commitments]')];
@@ -1189,13 +1291,13 @@
       : '';
     main.innerHTML = `<aside><div class="brand">${icon('logo')}Takkie</div>
  <nav aria-label="Main">${primary.map(linkButton).join('')}${linkButton('lists')}</nav>
- <div class="eyebrow">Spaces</div>${spaceChoices()
+ <div class="space-nav"><div class="eyebrow">Spaces</div>${spaceChoices()
    .map(([key, label, s]) => act('scope', dot(s) + esc(label), '', key === scope ? 'selected' : '', key))
    .join('')}
- ${nav('spaces', 'Manage spaces')}<div class="rail-end">${linkButton('connections')}${linkButton('settings')}${accountButton()}<small>${icon('lock')}${esc(store.label)}</small></div></aside>
+ ${nav('spaces', 'Manage spaces')}</div><div class="rail-end">${linkButton('connections')}${linkButton('settings')}${accountButton()}<small>${icon('lock')}${esc(store.label)}</small></div></aside>
  <main><header><div class="organisation">${icon('teams')}<select name="tenant" aria-label="Organisation">${tenantOptions()}</select>${act('page', 'Manage', '', 'link', 'settings')}${act('logout', 'Sign out', 'lock', 'link')}</div><select name="scope" aria-label="View work in" ${page === 'review' ? 'disabled' : ''}>${opts([['', otherLists ? 'All spaces' : 'All my work'], ...spaceChoices()], scope)}</select>
  <div class="inline">${act('page', '', 'search', 'icon', 'search', 'Search')}${act('capture', 'Capture', 'plus', 'primary')}${act('page', '', 'settings', 'icon', 'settings', 'Settings')}</div></header>
- <section class="content">${overviewNotice()}${view()}${boardSections}</section></main>
+ <section class="content" data-page="${page}">${overviewNotice()}${view()}${boardSections}</section></main>
  <nav class="bottom" aria-label="Mobile">${['today', 'inbox', 'actions', 'calendar', 'lists'].map(linkButton).join('')}</nav>`;
     if (showBoard) refreshBoards();
     document.title = labels[page] + ' · Takkie';
@@ -1240,7 +1342,7 @@
       ? pick(
           'Save in',
           'captureTenant',
-          writableLists().map((p) => [p.tenant.id, tenantName(p.tenant)]),
+          writableLists().map((p) => [p.tenant.id, shortName(p.tenant)]),
           'personal',
         )
       : '';
@@ -1298,9 +1400,9 @@
       'Quick capture',
       `<label>What’s on your mind?<textarea autofocus name="title" required maxlength="300" placeholder="A thought, task or question…">${esc(text)}</textarea></label>
  ${window.SpeechRecognition || window.webkitSpeechRecognition ? '<div class="inline">' + act('dictate', 'Dictate', 'mic', 'link') + act('command', 'Voice command', 'mic', 'link') + '</div>' : ''}
- ${chooseDestination()}${destination(scope)}
+ <div class="capture-places">${chooseDestination()}${destination(scope)}</div>
  ${store.tenant !== 'personal' ? act('ws-request', 'Capture for a teammate', 'teams', 'link') : ''}
- <small>${icon('lock')}Only you · You can clarify this later.</small>`,
+ <small>${icon('lock')}Private to you. Clarify it later.</small>`,
       'Save to Inbox',
       source,
     );
@@ -2973,6 +3075,19 @@
     }
   });
   document.addEventListener('keydown', (e) => {
+    if (
+      sheet.open &&
+      !saving &&
+      data &&
+      e.key === 'Enter' &&
+      (e.ctrlKey || e.metaKey) &&
+      !e.isComposing &&
+      e.target.matches('form[data-mode=capture] textarea[name=title]')
+    ) {
+      e.preventDefault();
+      e.target.form.requestSubmit();
+      return;
+    }
     if (sheet.open || saving || !data) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();

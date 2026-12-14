@@ -709,6 +709,35 @@ test('guided sweep saves passes, plans and checklists with an actionable outcome
   await tick();
   assert.match(a.state().projects[0].checklist, /^\[x\]/);
 });
+test('calendar keeps its week and date when choosing a space in any organisation', async (t) => {
+  const D = require('../app/domain.js'),
+    a = await open(t, null, true);
+  const org = '6'.repeat(32),
+    data = D.blank(),
+    space = D.space(data, 'Launch');
+  const date = '2027-03-10';
+  for (const title of ['Review', 'Feedback']) {
+    const i = D.capture(data, title, space);
+    D.decide(data, i.id, { title, space, list: 'event', date, time: '10:00', minutes: 45 });
+  }
+  a.fixture.tenants.push({ id: org, name: 'Design', role: 'owner' });
+  a.fixture.lists[org] = JSON.stringify(data);
+  await a.login();
+  await a.click('Calendar', 'aside');
+  await a.click('Week');
+  a.set('calendarDate', date);
+  a.set('scope', org + ':' + space);
+  await tick();
+  assert.equal(a.field('tenant').value, org);
+  assert.equal(a.field('calendarDate').value, date);
+  assert.equal(a.d.querySelector('.modes [aria-pressed=true]').textContent, 'Week');
+  assert.equal(a.d.querySelectorAll('.hour-cell:has(.slot) .slot').length, 2);
+  a.set('scope', '');
+  assert.equal(a.field('calendarDate').value, date);
+  await a.click('Next Actions', 'aside');
+  a.set('scope', space);
+  assert.equal(a.d.querySelector('h1').textContent, 'Next Actions');
+});
 test('combined calendar sync runs on open, follows pages, keeps list ownership and ignores disabled sources', async (t) => {
   const a = await open(t, null, true),
     org = '3'.repeat(32),

@@ -27,7 +27,11 @@ window.LoopsSources = function (ui) {
       'sourceList',
       lists.map(({ tenant: t }) => [
         t.id,
-        t.id === 'personal' ? 'Personal' : t.name + ' · ' + t.id.slice(0, 6),
+        t.id === 'personal'
+          ? 'Personal'
+          : lists.some((p) => p.tenant.name === t.name && p.tenant.id !== t.id)
+            ? t.name + ' · ' + t.id.slice(0, 6)
+            : t.name,
       ]),
       accountList?.tenant.id || ui.current.store.tenant,
     );
@@ -72,21 +76,21 @@ window.LoopsSources = function (ui) {
   }
   function overview() {
     return (
-      card(
-        'Connected accounts',
-        hint(
-          'Connect an account, then choose which calendars or inboxes to sync. Google sign-in alone doesn’t grant access.',
-        ) +
-          inline(
-            btn('add', 'Add account', '', 'primary') +
-              btn('manage', 'Manage accounts') +
-              btn('sync', 'Sync now'),
-          ) +
-          hint(
-            'Selected sources refresh when you open a list and every 10 minutes while it stays open. Missing events and tasks are kept for review.',
-          ) +
-          syncState(),
-      ) + '<h2>Import a file</h2>'
+      '<section class="card source-overview"><div class="between"><h2>Connected accounts</h2>' +
+      btn('manage', 'Manage accounts', '', 'link') +
+      '</div>' +
+      '<p>Choose a service, then select the calendars or inboxes you want to sync.</p>' +
+      '<div class="service-choices">' +
+      act('source-addCalendar', 'Google Calendar', 'calendar') +
+      act('source-addMail', 'Gmail', 'inbox') +
+      act('source-add', 'Add account', 'plus', 'soft') +
+      '</div>' +
+      '<div class="between sync-summary">' +
+      syncState() +
+      act('source-sync', 'Sync now', 'review', 'link') +
+      '</div>' +
+      '<small>Enabled sources refresh on open and every 10 minutes while Takkie is in use.</small></section>' +
+      '<h2 class="import-heading">Import a file</h2>'
     );
   }
   async function run(job) {
@@ -401,12 +405,15 @@ window.LoopsSources = function (ui) {
       return read('route');
     }
     if (action === 'publish') return beginPublish(id);
-    if (action === 'manage' || action === 'add' || action === 'addCalendar')
+    if (action === 'manage' || action === 'add' || action === 'addCalendar' || action === 'addMail')
       return run(async (store, ok) => {
         const res = await store.connections();
         if (!ok()) return;
         book = res;
-        if (action === 'addCalendar') {
+        if (action === 'addMail') {
+          if (!book.available.gmail) return flash('Gmail is unavailable for this list.');
+          add('gmail');
+        } else if (action === 'addCalendar') {
           if (!book.available.gcal) return flash('Google Calendar is unavailable for this list.');
           add('gcal');
         } else if (action === 'add') add();
@@ -609,7 +616,7 @@ window.LoopsSources = function (ui) {
           ? calendars + ' calendar' + (calendars === 1 ? '' : 's') + ' synced at ' + time
           : linked
             ? 'Open Manage accounts to turn on sync.'
-            : 'No calendars connected.';
+            : 'No Google calendars connected.';
       status(
         message +
           (conflicts ? ' ' + conflicts + ' conflicts to review.' : '') +

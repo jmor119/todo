@@ -383,6 +383,10 @@ test('review a working day, calendar and capture on one account with several lis
   await signIn(page);
   await expect(page.locator('.slot .task-title')).toHaveCount(4);
   await snap('focus');
+  const firstMeeting = page.locator('.slot .task-title').first();
+  const agendaBounds = await firstMeeting.boundingBox();
+  const navigation = await page.locator('nav.bottom').boundingBox();
+  expect(agendaBounds.y + agendaBounds.height).toBeLessThan(navigation?.y || page.viewportSize().height);
   await button('Capture').click();
   await snap('capture');
   await button('Close').click();
@@ -399,6 +403,16 @@ test('review a working day, calendar and capture on one account with several lis
   await snap('settings');
   await button('Connections').click();
   await snap('accounts');
+});
+test('keep capture private and submit it once with the keyboard', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page);
+  await page.keyboard.press('c');
+  const input = page.locator('dialog textarea[name=title]');
+  await input.fill('Confirm plans with Jo');
+  await input.press('Control+Enter');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('.task-title').filter({ hasText: 'Confirm plans with Jo' })).toHaveCount(1);
 });
 test('public pages work without a session and return to the signed-out gate', async ({ page }) => {
   for (const path of ['about', 'terms', 'privacy', 'delete-account']) {
